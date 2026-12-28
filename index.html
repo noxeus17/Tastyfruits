@@ -23,7 +23,7 @@
   <h2>Pengaturan Suara</h2>
   <label>Semua suara <input type="checkbox" id="sOn"></label>
   <label>Denting kaca <input type="checkbox" id="sClink"></label>
-  <label>Gesekan es <input type="checkbox" id="sSlide"></label>
+  <label>Desir angin <input type="checkbox" id="sSlide"></label>
   <label>Nada gabung <input type="checkbox" id="sCheer"></label>
   <label>Volume <input type="range" id="sVol" min="0" max="100"></label>
   <button id="sTest">Tes suara</button>
@@ -110,35 +110,22 @@ $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
 $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
 function openSettings(){paused=true;aiming=false;$('panel').style.display='flex'}
 
-// gesekan di atas es: desis dingin dan renyah yang mengikuti kecepatan bola
-let slider=null,scr=null,slideLevel=0,nextPing=0;
-// denting kecil bernada: cepat saat meluncur kencang, makin jarang saat melambat
-const NOTES=[0,2,4,7,9,12,14,16];
-function ping(k){
-  if(ac.currentTime<nextPing||k<.06)return;
-  nextPing=ac.currentTime+.055+(1-k)*(1-k)*.22;
-  const f=880*Math.pow(2,NOTES[Math.round(k*(NOTES.length-1))]/12);
-  tone(f,.018+k*.03,.18);tone(f*2,.006+k*.008,.09);
-}
+// desir angin lembut yang mengikuti kecepatan bola
+let slider=null,scr=null,slideLevel=0;
 function makeScrape(){
   const sr=ac.sampleRate,n=sr*2,buf=ac.createBuffer(1,n,sr),d=buf.getChannelData(0);
-  // desis halus + serpihan kristal es yang berderak
-  let grain=1,target=1,crack=0;
+  // derau lembut (tanpa derak) sebagai bahan suara angin
+  let low=0;
   for(let i=0;i<n;i++){
-    if(i%900===0)target=.55+Math.random()*.45;
-    grain+=(target-grain)*.006;
-    if(Math.random()<25/sr)crack=.25+Math.random()*.3;
-    crack*=.985;
-    d[i]=(Math.random()*2-1)*(grain*.45+crack);
+    low+=(Math.random()*2-1-low)*.35;
+    d[i]=low*1.8;
   }
   const src=ac.createBufferSource(),out=ac.createGain();
   src.buffer=buf;src.loop=true;out.gain.value=0;
-  // saringan lembut: desis halus tanpa nada tajam
-  const soft=ac.createBiquadFilter();soft.type='lowpass';soft.frequency.value=5200;soft.connect(out);
-  const bands=[['bandpass',1700,.7,.9],['bandpass',3800,1.2,.45]].map(([type,f,q,a])=>{
+  const bands=[['lowpass',1400,.5,.55],['bandpass',900,2.2,.9],['bandpass',1800,5,.3]].map(([type,f,q,a])=>{
     const b=ac.createBiquadFilter(),v=ac.createGain();
     b.type=type;b.frequency.value=f;b.Q.value=q;v.gain.value=a;
-    src.connect(b);b.connect(v);v.connect(soft);return{b,f};
+    src.connect(b);b.connect(v);v.connect(out);return{b,f};
   });
   out.connect(ac.destination);src.start();
   return{src,out,bands};
@@ -148,14 +135,13 @@ function slide(){
   const v=slider&&!slider.dead?Math.hypot(slider.vx,slider.vy):0;
   if(!v)slider=null;
   const k=Math.min(1,v/950),play=snd.on&&snd.slide&&!paused&&!over;
-  slideLevel=play?Math.pow(k,1.2)*.16*snd.vol/80:0;
+  slideLevel=play?Math.pow(k,.9)*.24*snd.vol/80:0;
   try{
-    if(play&&v)ping(k);
     scr=scr||makeScrape();
     const t=ac.currentTime;
-    scr.out.gain.setTargetAtTime(slideLevel,t,.03);
-    scr.src.playbackRate.setTargetAtTime(.45+k*.75,t,.05);
-    scr.bands.forEach(({b,f})=>b.frequency.setTargetAtTime(f*(.75+k*.3),t,.05));
+    scr.out.gain.setTargetAtTime(slideLevel,t,.07);
+    scr.src.playbackRate.setTargetAtTime(.8+k*.3,t,.05);
+    scr.bands.forEach(({b,f})=>b.frequency.setTargetAtTime(f*(.4+k*.9),t,.05));
   }catch(e){}
 }
 
@@ -184,7 +170,7 @@ cv.addEventListener('pointerup',e=>{
   setAim(e);
   const sp=950;
   items.push({x:SX,y:SY,vx:Math.sin(aim)*sp,vy:-Math.cos(aim)*sp,l:cur,age:0,in:false});
-  cur=next;next=rand();cool=.55;slider=items[items.length-1];tone(260,.1,.18,0,'sine',700);
+  cur=next;next=rand();cool=.55;slider=items[items.length-1];tone(392,.05,.25,0,'sine',784);tone(1175,.025,.35,.06);
 });
 
 function merge(a,b){
