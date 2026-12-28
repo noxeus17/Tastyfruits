@@ -16,10 +16,28 @@
   #panel input[type=range]{width:140px;accent-color:#0f766e}
   #panel #sNew{background:#b91c1c}
   #panel button{width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:16px;font-weight:700}
+  #rank{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
+  #rank>div{background:#fff;color:#134e4a;border-radius:18px;padding:18px;width:min(300px,84vw);max-height:90vh;overflow:auto}
+  #rank h2{margin:0 0 8px;text-align:center}
+  #rank ol{list-style:none;margin:8px 0;padding:0}
+  #rank li{display:flex;gap:8px;padding:6px 8px;border-radius:8px}
+  #rank li span:nth-child(2){flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #rank li.me{background:#ccfbf1;font-weight:700}
+  #rank input{box-sizing:border-box;width:100%;font-size:16px;padding:10px;border:2px solid #99f6e4;border-radius:10px}
+  #rank button{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:15px;font-weight:700}
+  #rMsg{text-align:center;font-size:13px;margin:6px 0}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="rank"><div>
+  <h2>🏆 Top 10 Global</h2>
+  <input id="rName" maxlength="14" placeholder="Nama panggilanmu">
+  <button id="rSave">Simpan nama &amp; kirim skor</button>
+  <div id="rMsg"></div>
+  <ol id="rList"></ol>
+  <button id="rClose">Kembali bermain</button>
+</div></div>
 <div id="panel"><div>
   <h2>Pengaturan Suara</h2>
   <label>Semua suara <input type="checkbox" id="sOn"></label>
@@ -149,6 +167,69 @@ function slide(){
   }catch(e){}
 }
 
+// leaderboard online (Firebase lewat REST, tanpa daftar akun)
+const API_KEY='AIzaSyC-Phtqpd-J6p0FpWui89D55M7n9xq1eI4';
+const DB='https://tasty-fruits-default-rtdb.asia-southeast1.firebasedatabase.app';
+let me={},sending=false;
+try{me=JSON.parse(localStorage.getItem('luncurPemain'))||{}}catch(e){}
+function saveMe(){try{localStorage.setItem('luncurPemain',JSON.stringify(me))}catch(e){}}
+async function api(url,opt){
+  const r=await fetch(url,opt),d=await r.json();
+  if(!r.ok)throw new Error((d.error&&d.error.message)||d.error||r.status);
+  return d;
+}
+// identitas anonim, dibuat sekali lalu diperpanjang
+async function token(){
+  if(me.token&&Date.now()<me.exp)return me.token;
+  if(me.refresh){
+    const d=await api('https://securetoken.googleapis.com/v1/token?key='+API_KEY,{method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(me.refresh)});
+    me.token=d.id_token;me.refresh=d.refresh_token;me.uid=d.user_id;
+  }else{
+    const d=await api('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+API_KEY,{method:'POST',
+      headers:{'Content-Type':'application/json'},body:'{"returnSecureToken":true}'});
+    me.token=d.idToken;me.refresh=d.refreshToken;me.uid=d.localId;
+  }
+  me.exp=Date.now()+50*60*1000;saveMe();
+  return me.token;
+}
+async function sendScore(){
+  if(sending||!me.name||!best||(me.sent===best&&me.sentName===me.name))return;
+  sending=true;
+  try{
+    const t=await token(),name=me.name,score=best;
+    await api(DB+'/scores/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,score,at:{'.sv':'timestamp'}})});
+    me.sent=score;me.sentName=name;saveMe();
+  }finally{sending=false}
+}
+async function showRank(){
+  $('rMsg').textContent='Memuat...';
+  try{
+    if(me.name)await sendScore();
+    const d=await api(DB+'/scores.json?orderBy="score"&limitToLast=10');
+    const rows=Object.entries(d||{}).sort((a,b)=>b[1].score-a[1].score);
+    $('rList').textContent='';
+    rows.forEach(([id,v],i)=>{
+      const li=document.createElement('li');
+      if(id===me.uid)li.className='me';
+      for(const t of [['🥇','🥈','🥉'][i]||(i+1)+'.',v.name,v.score.toLocaleString('id-ID')]){
+        const x=document.createElement('span');x.textContent=t;li.appendChild(x);
+      }
+      $('rList').appendChild(li);
+    });
+    $('rMsg').textContent=rows.length?(me.name?'':'Isi nama supaya skormu masuk daftar.'):'Belum ada skor. Jadilah yang pertama!';
+  }catch(e){$('rMsg').textContent='Gagal terhubung: '+e.message}
+}
+$('rName').value=me.name||'';
+$('rSave').onclick=()=>{
+  const n=$('rName').value.trim().slice(0,14);
+  if(!n){$('rMsg').textContent='Nama belum diisi.';return}
+  me.name=n;saveMe();showRank();
+};
+$('rClose').onclick=()=>{paused=false;$('rank').style.display='none'};
+function openRank(){paused=true;aiming=false;$('rank').style.display='flex';showRank()}
+
 function point(e){
   const b=cv.getBoundingClientRect();
   return{x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height};
@@ -162,6 +243,7 @@ cv.addEventListener('pointerdown',e=>{
   unlock();
   const p=point(e);
   if(Math.hypot(p.x-358,p.y-672)<30){openSettings();return}
+  if(Math.hypot(p.x-358,p.y-618)<28){openRank();return}
   if(over){reset();return}
   if(Math.hypot(p.x-42,p.y-672)<30){bombMode=!bombMode&&bombs>0;return}
   if(bombMode){
@@ -388,6 +470,7 @@ function draw(){
 
   box(336,650,44,44,22,'#0f766e');g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(358,672,8,0,7);g.stroke();
   for(let i=0;i<8;i++){const t=i*Math.PI/4;g.beginPath();g.moveTo(358+Math.cos(t)*9,672+Math.sin(t)*9);g.lineTo(358+Math.cos(t)*14,672+Math.sin(t)*14);g.stroke()}
+  box(336,596,44,44,22,'#0f766e');text('🏆',358,619,22,'#fff');
   box(20,650,44,44,22,bombMode?'#f97316':'#0f766e');text('💣',42,673,22,'#fff');
   box(50,642,22,22,11,'#b91c1c');text(bombs,61,653,12,'#fff');
   if(danger>0&&!over){
@@ -431,6 +514,8 @@ $('sNew').onclick=()=>{
   reset();saveGame();$('sClose').onclick();
 };
 requestAnimationFrame(loop);
+// kirim rekor baru secara berkala
+setInterval(()=>sendScore().catch(()=>{}),10000);
 </script>
 </body>
 </html>
