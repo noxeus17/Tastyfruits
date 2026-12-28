@@ -43,6 +43,7 @@
 <div id="panel"><div>
   <h2>Pengaturan Suara</h2>
   <label>Semua suara <input type="checkbox" id="sOn"></label>
+  <label>Musik santai <input type="checkbox" id="sMusic"></label>
   <label>Denting kaca <input type="checkbox" id="sClink"></label>
   <label>Desir angin <input type="checkbox" id="sSlide"></label>
   <label>Nada gabung <input type="checkbox" id="sCheer"></label>
@@ -82,7 +83,7 @@ function reset(){
 }
 
 let ac,lastClink=0,combo=0,lastMerge=0,paused=false;
-const snd={on:true,slide:true,clink:true,cheer:true,vol:80};
+const snd={on:true,music:true,slide:true,clink:true,cheer:true,vol:80};
 try{Object.assign(snd,JSON.parse(localStorage.getItem('luncurSuara')))}catch(e){}
 function unlock(){
   try{
@@ -124,7 +125,7 @@ function cheer(level,bonus){
 
 const $=id=>document.getElementById(id);
 function store(){try{localStorage.setItem('luncurSuara',JSON.stringify(snd))}catch(e){}}
-for(const [id,key] of [['sOn','on'],['sClink','clink'],['sSlide','slide'],['sCheer','cheer']]){
+for(const [id,key] of [['sOn','on'],['sMusic','music'],['sClink','clink'],['sSlide','slide'],['sCheer','cheer']]){
   $(id).checked=snd[key];
   $(id).onchange=e=>{snd[key]=e.target.checked;store()};
 }
@@ -133,6 +134,38 @@ $('sVol').oninput=e=>{snd.vol=+e.target.value;store()};
 $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
 $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
 function openSettings(){paused=true;aiming=false;$('panel').style.display='flex'}
+
+// musik santai buatan sendiri (tanpa berkas audio): akor lembut, bas, dan melodi marimba
+const CHORDS=[[60,64,67,71],[57,60,64,67],[53,57,60,64],[55,59,62,64]];
+const MELODY=[[76,0,79,0,81,79,0,76],[72,0,76,0,79,0,76,0],[69,0,72,76,0,74,72,0],[74,0,79,0,76,74,0,0]];
+const BEAT=.36;
+let musicOut,musicStep=0,musicTime=0;
+function note(m,t,dur,vol,attack,type){
+  const o=ac.createOscillator(),v=ac.createGain();
+  o.type=type;o.frequency.value=440*Math.pow(2,(m-69)/12);
+  v.gain.setValueAtTime(.0001,t);
+  v.gain.exponentialRampToValueAtTime(vol,t+attack);
+  v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(v);v.connect(musicOut);o.start(t);o.stop(t+dur+.05);
+}
+function music(){
+  if(!ac||ac.state!=='running')return;
+  try{
+    if(!musicOut){musicOut=ac.createGain();musicOut.gain.value=0;musicOut.connect(ac.destination)}
+    const play=snd.on&&snd.music&&snd.vol>0&&!document.hidden;
+    musicOut.gain.setTargetAtTime(play?snd.vol/80:0,ac.currentTime,.3);
+    if(!play){musicTime=0;return}
+    if(musicTime<ac.currentTime)musicTime=ac.currentTime+.05;
+    while(musicTime<ac.currentTime+.6){
+      const bar=(musicStep>>3)%4,i=musicStep%8,c=CHORDS[bar];
+      if(!i)c.forEach(m=>note(m,musicTime,BEAT*8.5,.018,.6,'sine'));
+      if(i===0||i===4)note(c[0]-24,musicTime,BEAT*3,.06,.03,'triangle');
+      if(MELODY[bar][i])note(MELODY[bar][i],musicTime,.7,.04,.01,'sine');
+      musicTime+=BEAT;musicStep++;
+    }
+  }catch(e){}
+}
+setInterval(music,150);
 
 // desir angin lembut yang mengikuti kecepatan bola
 let slider=null,scr=null,slideLevel=0;
