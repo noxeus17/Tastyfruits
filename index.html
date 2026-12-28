@@ -33,6 +33,7 @@ const W=400,H=720,L=14,R=386,TOP=112,LINE=548,SX=200,SY=622;
 const FRUIT=['🍒','🍓','🍇','🍊','🍎','🍐','🍑','🍍','🍈','🍉'];
 const RAD=[18,22,27,32,38,44,50,57,65,75];
 const COLOR=['#fecdd3','#fda4af','#d8b4fe','#fdba74','#fca5a5','#d9f99d','#fbcfe8','#fde047','#bbf7d0','#86efac'];
+const BALL=['#fb7185','#f43f5e','#a855f7','#fb923c','#ef4444','#84cc16','#f472b6','#facc15','#4ade80','#16a34a'];
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 
 function load(){try{return +localStorage.getItem('luncurBest')||0}catch(e){return 0}}
@@ -220,10 +221,32 @@ function text(s,x,y,size,c='#134e4a'){
   g.fillStyle=c;g.font='bold '+size+'px system-ui,sans-serif';
   g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y);
 }
+// bola kaca 3D: bayangan, gradasi bulat, pantulan cahaya
+function shade(hex,p){
+  const n=parseInt(hex.slice(1),16),t=p<0?0:255,k=Math.abs(p);
+  return 'rgb('+[n>>16,n>>8&255,n&255].map(c=>Math.round(c+(t-c)*k)).join()+')';
+}
+function disc(x,y,r,fill){g.fillStyle=fill;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function radial(x0,y0,r0,x1,y1,r1,stops){
+  const q=g.createRadialGradient(x0,y0,r0,x1,y1,r1);
+  stops.forEach(([o,c])=>q.addColorStop(o,c));return q;
+}
 function fruit(l,x,y,r=RAD[l]){
-  g.fillStyle=COLOR[l];g.beginPath();g.arc(x,y,r,0,7);g.fill();
-  g.strokeStyle='#fff';g.lineWidth=2;g.stroke();
-  text(FRUIT[l],x,y+r*.06,r*1.25,'#000');
+  const c=BALL[l];
+  // bayangan di permukaan
+  const sx=x+r*.22,sy=y+r*.32;
+  disc(sx,sy,r*1.08,radial(sx,sy,r*.5,sx,sy,r*1.08,[[0,'rgba(0,50,60,.38)'],[1,'rgba(0,50,60,0)']]));
+  // badan bola
+  disc(x,y,r,radial(x-r*.35,y-r*.4,r*.05,x,y,r,[[0,shade(c,.85)],[.35,shade(c,.25)],[.75,c],[1,shade(c,-.5)]]));
+  text(FRUIT[l],x,y+r*.08,r*1.05,'#000');
+  // lapisan kaca di atas buah
+  disc(x,y,r,radial(x,y,r*.55,x,y,r,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.28)']]));
+  g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=r*.07;g.lineCap='round';
+  g.beginPath();g.arc(x,y,r*.84,.35,1.45);g.stroke();
+  g.save();g.translate(x-r*.33,y-r*.48);g.rotate(-.6);g.scale(1,.55);
+  disc(0,0,r*.34,radial(0,0,0,0,0,r*.34,[[0,'rgba(255,255,255,.95)'],[1,'rgba(255,255,255,0)']]));
+  g.restore();
+  disc(x-r*.55,y-r*.2,r*.07,'rgba(255,255,255,.8)');
 }
 
 function draw(){
