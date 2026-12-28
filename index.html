@@ -111,7 +111,15 @@ $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
 function openSettings(){paused=true;aiming=false;$('panel').style.display='flex'}
 
 // gesekan di atas es: desis dingin dan renyah yang mengikuti kecepatan bola
-let slider=null,scr=null,slideLevel=0;
+let slider=null,scr=null,slideLevel=0,nextPing=0;
+// denting kecil bernada: cepat saat meluncur kencang, makin jarang saat melambat
+const NOTES=[0,2,4,7,9,12,14,16];
+function ping(k){
+  if(ac.currentTime<nextPing||k<.06)return;
+  nextPing=ac.currentTime+.055+(1-k)*(1-k)*.22;
+  const f=880*Math.pow(2,NOTES[Math.round(k*(NOTES.length-1))]/12);
+  tone(f,.018+k*.03,.18);tone(f*2,.006+k*.008,.09);
+}
 function makeScrape(){
   const sr=ac.sampleRate,n=sr*2,buf=ac.createBuffer(1,n,sr),d=buf.getChannelData(0);
   // desis halus + serpihan kristal es yang berderak
@@ -119,16 +127,18 @@ function makeScrape(){
   for(let i=0;i<n;i++){
     if(i%900===0)target=.55+Math.random()*.45;
     grain+=(target-grain)*.006;
-    if(Math.random()<90/sr)crack=1+Math.random()*1.4;
+    if(Math.random()<25/sr)crack=.25+Math.random()*.3;
     crack*=.985;
     d[i]=(Math.random()*2-1)*(grain*.45+crack);
   }
   const src=ac.createBufferSource(),out=ac.createGain();
   src.buffer=buf;src.loop=true;out.gain.value=0;
-  const bands=[['highpass',5500,.7,.7],['peaking',8500,2,.45],['bandpass',2400,.8,.35]].map(([type,f,q,a])=>{
+  // saringan lembut: desis halus tanpa nada tajam
+  const soft=ac.createBiquadFilter();soft.type='lowpass';soft.frequency.value=5200;soft.connect(out);
+  const bands=[['bandpass',1700,.7,.9],['bandpass',3800,1.2,.45]].map(([type,f,q,a])=>{
     const b=ac.createBiquadFilter(),v=ac.createGain();
-    b.type=type;b.frequency.value=f;b.Q.value=q;if(type==='peaking')b.gain.value=6;v.gain.value=a;
-    src.connect(b);b.connect(v);v.connect(out);return{b,f};
+    b.type=type;b.frequency.value=f;b.Q.value=q;v.gain.value=a;
+    src.connect(b);b.connect(v);v.connect(soft);return{b,f};
   });
   out.connect(ac.destination);src.start();
   return{src,out,bands};
@@ -138,8 +148,9 @@ function slide(){
   const v=slider&&!slider.dead?Math.hypot(slider.vx,slider.vy):0;
   if(!v)slider=null;
   const k=Math.min(1,v/950),play=snd.on&&snd.slide&&!paused&&!over;
-  slideLevel=play?Math.pow(k,1.2)*.22*snd.vol/80:0;
+  slideLevel=play?Math.pow(k,1.2)*.16*snd.vol/80:0;
   try{
+    if(play&&v)ping(k);
     scr=scr||makeScrape();
     const t=ac.currentTime;
     scr.out.gain.setTargetAtTime(slideLevel,t,.03);
