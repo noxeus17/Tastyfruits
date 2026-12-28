@@ -25,11 +25,13 @@
   #rank li.me{background:#ccfbf1;font-weight:700}
   #rank input{box-sizing:border-box;width:100%;font-size:16px;padding:10px;border:2px solid #99f6e4;border-radius:10px}
   #rank button{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:15px;font-weight:700}
+  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:86vw;background:#fde047;color:#134e4a;font-weight:700;padding:10px 16px;border-radius:12px;text-align:center;pointer-events:none;display:none;z-index:2}
   #rMsg{text-align:center;font-size:13px;margin:6px 0}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="toast" role="status"></div>
 <div id="rank"><div>
   <h2>🏆 Top 10 Global</h2>
   <input id="rName" maxlength="14" placeholder="Nama panggilanmu">
@@ -194,8 +196,23 @@ async function token(){
   me.exp=Date.now()+50*60*1000;saveMe();
   return me.token;
 }
+// saring nama: angka/simbol pengganti huruf, spasi, titik, dan huruf berulang
+const BAD_PART='anjing anjg bangsat kontol kntl memek ngentot entot jembut bajingan goblok tolol pelacur lonte pepek ngewe colmek brengsek kampret keparat bokep porno sundal puki peler titit pantek bencong fuck bitch pussy'.split(' ');
+const BAD_WORD='dick asu tai babi bego coli tete toket ngocok mmk kimak perek jancok jancuk cuk sex seks seksi ass shit porn nigga'.split(' ');
+const squash=w=>w.replace(/(.)\1+/g,'$1');
+function badName(name){
+  const map={0:'o',1:'i',3:'e',4:'a',5:'s',6:'g',7:'t',8:'b',9:'g','@':'a','$':'s','!':'i'};
+  const low=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const forms=[low.replace(/[013456789@$!]/g,c=>map[c]),low.replace(/[0-9]/g,'')];
+  return forms.some(f=>{
+    const words=f.split(/[^a-z]+/).filter(Boolean),all=words.join('');
+    return BAD_PART.some(x=>squash(all).includes(squash(x)))||
+      [...words,all].some(w=>BAD_WORD.includes(w)||BAD_WORD.includes(squash(w)));
+  });
+}
+const clean=n=>{n=String(n).slice(0,14);return badName(n)?'Pemain':n};
 async function sendScore(){
-  if(sending||!me.name||!best||(me.sent===best&&me.sentName===me.name))return;
+  if(sending||!me.name||badName(me.name)||!best||(me.sent===best&&me.sentName===me.name))return;
   sending=true;
   try{
     const t=await token(),name=me.name,score=best;
@@ -203,28 +220,57 @@ async function sendScore(){
     me.sent=score;me.sentName=name;saveMe();
   }finally{sending=false}
 }
+let lead=[],toastTimer;
+function toast(msg){
+  $('toast').textContent=msg;$('toast').style.display='block';
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',5000);
+}
+// umumkan hanya kalau juara 1 berbeda dari yang terakhir dilihat di perangkat ini
+function checkChampion(){
+  if(!lead.length)return;
+  const[id,v]=lead[0];let old=null;
+  try{old=localStorage.getItem('luncurJuara')}catch(e){}
+  if(old===id)return;
+  try{localStorage.setItem('luncurJuara',id)}catch(e){return}
+  if(old)toast('👑 Juara 1 baru: '+clean(v.name)+' ('+v.score.toLocaleString('id-ID')+')');
+}
+async function loadTop(){
+  const d=await api(DB+'/scores.json?orderBy="score"&limitToLast=10');
+  lead=Object.entries(d||{}).sort((a,b)=>b[1].score-a[1].score||a[1].at-b[1].at);
+  checkChampion();
+}
 async function showRank(){
   $('rMsg').textContent='Memuat...';
+  let warn='';
+  try{await sendScore()}catch(e){warn='Skor belum terkirim: '+e.message}
   try{
-    if(me.name)await sendScore();
-    const d=await api(DB+'/scores.json?orderBy="score"&limitToLast=10');
-    const rows=Object.entries(d||{}).sort((a,b)=>b[1].score-a[1].score);
+    await loadTop();
     $('rList').textContent='';
-    rows.forEach(([id,v],i)=>{
+    lead.forEach(([id,v],i)=>{
       const li=document.createElement('li');
       if(id===me.uid)li.className='me';
-      for(const t of [['🥇','🥈','🥉'][i]||(i+1)+'.',v.name,v.score.toLocaleString('id-ID')]){
+      for(const t of [['🥇','🥈','🥉'][i]||(i+1)+'.',clean(v.name),v.score.toLocaleString('id-ID')]){
         const x=document.createElement('span');x.textContent=t;li.appendChild(x);
       }
       $('rList').appendChild(li);
     });
-    $('rMsg').textContent=rows.length?(me.name?'':'Isi nama supaya skormu masuk daftar.'):'Belum ada skor. Jadilah yang pertama!';
+    $('rMsg').textContent=warn||(lead.length?(me.name?'':'Isi nama supaya skormu masuk daftar.'):'Belum ada skor. Jadilah yang pertama!');
   }catch(e){$('rMsg').textContent='Gagal terhubung: '+e.message}
+}
+// Top 3 yang selalu terlihat di tepi atas papan
+function drawTop(){
+  g.globalAlpha=.85;box(L+4,TOP+3,R-L-8,20,10,'#134e4a');g.globalAlpha=1;
+  if(!lead.length){text('🏆 Jadilah juara pertama!',200,TOP+14,11,'#fff');return}
+  lead.slice(0,3).forEach(([id,v],i)=>{
+    const n=clean(v.name),short=n.length>8?n.slice(0,7)+'…':n;
+    text(['🥇','🥈','🥉'][i]+short+' '+v.score.toLocaleString('id-ID'),78+i*122,TOP+14,10,id===me.uid?'#fde047':'#fff');
+  });
 }
 $('rName').value=me.name||'';
 $('rSave').onclick=()=>{
   const n=$('rName').value.trim().slice(0,14);
   if(!n){$('rMsg').textContent='Nama belum diisi.';return}
+  if(badName(n)){$('rMsg').textContent='Nama itu tidak pantas. Coba nama lain.';return}
   me.name=n;saveMe();showRank();
 };
 $('rClose').onclick=()=>{paused=false;$('rank').style.display='none'};
@@ -349,7 +395,12 @@ function update(dt){
   const left=danger>0?Math.ceil(2.5-danger):0;
   if(left>0&&left!==tick)tone(880,.12,.15,0,'square');
   tick=left;
-  if(danger>2.5){over=true;tone(330,.15,.8,0,'triangle',80)}
+  if(danger>2.5){
+    over=true;tone(330,.15,.8,0,'triangle',80);
+    sendScore().then(loadTop).catch(()=>{});
+    // rekor pribadi dan belum punya nama: minta nama
+    if(!me.name&&score>0&&score>=best)setTimeout(()=>{if(over&&!paused)openRank()},900);
+  }
   pops.forEach(p=>{p.t-=dt;p.y-=30*dt});
   pops=pops.filter(p=>p.t>0);
 }
@@ -451,6 +502,8 @@ function draw(){
     }
   });
 
+  drawTop();
+
   if(aiming){
     g.fillStyle='#0f766e';
     let x=SX,y=SY,dx=Math.sin(aim)*18,dy=-Math.cos(aim)*18;
@@ -514,6 +567,8 @@ $('sNew').onclick=()=>{
   reset();saveGame();$('sClose').onclick();
 };
 requestAnimationFrame(loop);
+const refreshTop=()=>{if(!document.hidden)loadTop().catch(()=>{})};
+refreshTop();setInterval(refreshTop,30000);
 // kirim rekor baru secara berkala
 setInterval(()=>sendScore().catch(()=>{}),10000);
 </script>
