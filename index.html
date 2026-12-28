@@ -226,6 +226,18 @@ function shade(hex,p){
   const n=parseInt(hex.slice(1),16),t=p<0?0:255,k=Math.abs(p);
   return 'rgb('+[n>>16,n>>8&255,n&255].map(c=>Math.round(c+(t-c)*k)).join()+')';
 }
+// gambar sendiri (opsional): 1.png sampai 10.png, satu folder dengan index.html
+const IMG=FRUIT.map((_,i)=>{
+  if(typeof Image==='undefined')return null;
+  const m=new Image();m.src=(i+1)+'.png';return m;
+});
+function icon(l,x,y,r){
+  const m=IMG[l];
+  if(m&&m.complete&&m.naturalWidth){
+    const k=r*1.35/Math.max(m.naturalWidth,m.naturalHeight),w=m.naturalWidth*k,h=m.naturalHeight*k;
+    g.drawImage(m,x-w/2,y-h/2,w,h);
+  }else text(FRUIT[l],x,y+r*.08,r*1.05,'#000');
+}
 function disc(x,y,r,fill){g.fillStyle=fill;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function radial(x0,y0,r0,x1,y1,r1,stops){
   const q=g.createRadialGradient(x0,y0,r0,x1,y1,r1);
@@ -238,7 +250,7 @@ function fruit(l,x,y,r=RAD[l]){
   disc(sx,sy,r*1.08,radial(sx,sy,r*.5,sx,sy,r*1.08,[[0,'rgba(0,50,60,.38)'],[1,'rgba(0,50,60,0)']]));
   // badan bola
   disc(x,y,r,radial(x-r*.35,y-r*.4,r*.05,x,y,r,[[0,shade(c,.85)],[.35,shade(c,.25)],[.75,c],[1,shade(c,-.5)]]));
-  text(FRUIT[l],x,y+r*.08,r*1.05,'#000');
+  icon(l,x,y,r);
   // lapisan kaca di atas buah
   disc(x,y,r,radial(x,y,r*.55,x,y,r,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.28)']]));
   g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=r*.07;g.lineCap='round';
