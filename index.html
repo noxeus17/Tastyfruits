@@ -257,13 +257,13 @@ async function showRank(){
     $('rMsg').textContent=warn||(lead.length?(me.name?'':'Isi nama supaya skormu masuk daftar.'):'Belum ada skor. Jadilah yang pertama!');
   }catch(e){$('rMsg').textContent='Gagal terhubung: '+e.message}
 }
-// Top 3 yang selalu terlihat di tepi atas papan
+// Top 3 di dalam kotak skor
 function drawTop(){
-  g.globalAlpha=.85;box(L+4,TOP+3,R-L-8,20,10,'#134e4a');g.globalAlpha=1;
-  if(!lead.length){text('🏆 Jadilah juara pertama!',200,TOP+14,11,'#fff');return}
+  g.fillStyle='#99f6e4';g.fillRect(118,12,2,46);
+  if(!lead.length){text('🏆 Jadilah juara!',202,35,12);return}
   lead.slice(0,3).forEach(([id,v],i)=>{
     const n=clean(v.name),short=n.length>8?n.slice(0,7)+'…':n;
-    text(['🥇','🥈','🥉'][i]+short+' '+v.score.toLocaleString('id-ID'),78+i*122,TOP+14,10,id===me.uid?'#fde047':'#fff');
+    text(['🥇','🥈','🥉'][i]+' '+short+' '+v.score.toLocaleString('id-ID'),202,18+i*17,12,id===me.uid?'#c2410c':'#134e4a');
   });
 }
 $('rName').value=me.name||'';
@@ -483,7 +483,7 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,6,278,58,14,'#fff');text('SKOR',62,35,13);text(score,147,28,28);text('Terbaik '+best,147,52,11);
+  box(8,6,278,58,14,'#fff');text('SKOR',63,17,11);text(score,63,35,22);text('Terbaik '+best,63,53,10);drawTop();
   box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);fruit(next,366,35,Math.min(RAD[next],23));
   // petunjuk urutan gabungan, dari terkecil ke terbesar
   box(8,68,384,34,14,'#fff');
@@ -501,8 +501,6 @@ function draw(){
       g.beginPath();g.arc(a.x,a.y,RAD[a.l]+4,0,7);g.stroke();
     }
   });
-
-  drawTop();
 
   if(aiming){
     g.fillStyle='#0f766e';
