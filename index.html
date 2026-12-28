@@ -324,8 +324,15 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,8,278,88,14,'#fff');text('SKOR',147,26,13);text(score,147,52,30);text('Terbaik '+best,147,80,12);
-  box(296,8,96,88,14,'#fff');text('NEXT',344,26,13);fruit(next,344,62,RAD[next]);
+  box(8,6,278,58,14,'#fff');text('SKOR',62,35,13);text(score,147,28,28);text('Terbaik '+best,147,52,11);
+  box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);fruit(next,366,35,Math.min(RAD[next],23));
+  // petunjuk urutan gabungan, dari terkecil ke terbesar
+  box(8,68,384,34,14,'#fff');
+  FRUIT.forEach((_,i)=>{
+    const x=27+i*38.4;
+    fruit(i,x,85,10+i*.55);
+    if(i<FRUIT.length-1)text('›',x+19.2,84,14,'#0f766e');
+  });
 
   items.forEach(a=>fruit(a.l,a.x,a.y));
 
