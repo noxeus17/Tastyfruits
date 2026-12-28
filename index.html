@@ -14,6 +14,7 @@
   #panel label{display:flex;justify-content:space-between;align-items:center;padding:10px 0;font-weight:600}
   #panel input[type=checkbox]{width:24px;height:24px;accent-color:#0f766e}
   #panel input[type=range]{width:140px;accent-color:#0f766e}
+  #panel #sNew{background:#b91c1c}
   #panel button{width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:16px;font-weight:700}
 </style>
 </head>
@@ -27,6 +28,7 @@
   <label>Nada gabung <input type="checkbox" id="sCheer"></label>
   <label>Volume <input type="range" id="sVol" min="0" max="100"></label>
   <button id="sTest">Tes suara</button>
+  <button id="sNew">Mulai dari awal</button>
   <button id="sClose">Kembali bermain</button>
 </div></div>
 <script>
@@ -359,7 +361,29 @@ function loop(t){
   if(!paused)update(Math.min(.033,(t-last)/1000||0));last=t;
   slide();draw();requestAnimationFrame(loop);
 }
-reset();requestAnimationFrame(loop);
+// progres tersimpan otomatis di browser ini
+function saveGame(){
+  try{
+    if(over)localStorage.removeItem('luncurGame');
+    else localStorage.setItem('luncurGame',JSON.stringify({items,score,cur,next}));
+  }catch(e){}
+}
+function loadGame(){
+  try{
+    const d=JSON.parse(localStorage.getItem('luncurGame'));
+    if(!d||!Array.isArray(d.items))return;
+    ({items,score,cur,next}=d);
+  }catch(e){}
+}
+reset();loadGame();
+setInterval(saveGame,1000);
+addEventListener('pagehide',saveGame);
+addEventListener('visibilitychange',saveGame);
+$('sNew').onclick=()=>{
+  if(!confirm('Mulai dari awal? Skor dan bola sekarang akan dihapus.'))return;
+  reset();saveGame();$('sClose').onclick();
+};
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
