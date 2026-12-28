@@ -266,14 +266,24 @@ function shade(hex,p){
 // gambar sendiri (opsional): 1.png sampai 10.png, satu folder dengan index.html
 const IMG=FRUIT.map((_,i)=>{
   if(typeof Image==='undefined')return null;
-  const m=new Image();m.src=(i+1)+'.png';return m;
+  const m=new Image();
+  m.onload=()=>m.crop=findCrop(m);
+  m.src=(i+1)+'.png';return m;
 });
-function icon(l,x,y,r){
-  const m=IMG[l];
-  if(m&&m.complete&&m.naturalWidth){
-    const k=r*1.35/Math.max(m.naturalWidth,m.naturalHeight),w=m.naturalWidth*k,h=m.naturalHeight*k;
-    g.drawImage(m,x-w/2,y-h/2,w,h);
-  }else text(FRUIT[l],x,y+r*.08,r*1.05,'#000');
+// cari bagian gambar yang tidak transparan, supaya ruang kosong terpangkas
+function findCrop(m){
+  const w=m.naturalWidth,h=m.naturalHeight;
+  try{
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const q=c.getContext('2d');q.drawImage(m,0,0);
+    const d=q.getImageData(0,0,w,h).data;
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>40){
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+    }
+    if(x1>=0)return[x0,y0,x1-x0+1,y1-y0+1];
+  }catch(e){}
+  return[0,0,w,h];
 }
 function disc(x,y,r,fill){g.fillStyle=fill;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function radial(x0,y0,r0,x1,y1,r1,stops){
@@ -281,13 +291,19 @@ function radial(x0,y0,r0,x1,y1,r1,stops){
   stops.forEach(([o,c])=>q.addColorStop(o,c));return q;
 }
 function fruit(l,x,y,r=RAD[l]){
-  const c=BALL[l];
+  const c=BALL[l],m=IMG[l];
   // bayangan di permukaan
   const sx=x+r*.22,sy=y+r*.32;
   disc(sx,sy,r*1.08,radial(sx,sy,r*.5,sx,sy,r*1.08,[[0,'rgba(0,50,60,.38)'],[1,'rgba(0,50,60,0)']]));
+  // ada gambar sendiri: gambar itulah bolanya, tanpa warna tambahan
+  if(m&&m.crop){
+    const[cx,cy,w,h]=m.crop,k=2*r/Math.max(w,h);
+    g.drawImage(m,cx,cy,w,h,x-w*k/2,y-h*k/2,w*k,h*k);
+    return;
+  }
   // badan bola
   disc(x,y,r,radial(x-r*.35,y-r*.4,r*.05,x,y,r,[[0,shade(c,.85)],[.35,shade(c,.25)],[.75,c],[1,shade(c,-.5)]]));
-  icon(l,x,y,r);
+  text(FRUIT[l],x,y+r*.08,r*1.05,'#000');
   // lapisan kaca di atas buah
   disc(x,y,r,radial(x,y,r*.55,x,y,r,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.28)']]));
   g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=r*.07;g.lineCap='round';
@@ -333,7 +349,8 @@ function draw(){
   g.globalAlpha=flash*.7;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.globalAlpha=1;
   pops.forEach(p=>text(p.s,Math.max(90,Math.min(310,p.x)),p.y,18,'#c2410c'));
 
-  box(336,650,44,44,22,'#0f766e');text('⚙️',358,673,24,'#fff');
+  box(336,650,44,44,22,'#0f766e');g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(358,672,8,0,7);g.stroke();
+  for(let i=0;i<8;i++){const t=i*Math.PI/4;g.beginPath();g.moveTo(358+Math.cos(t)*9,672+Math.sin(t)*9);g.lineTo(358+Math.cos(t)*14,672+Math.sin(t)*14);g.stroke()}
   if(over){
     g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,0,W,H);
     text('Permainan Selesai',200,310,32,'#fff');
