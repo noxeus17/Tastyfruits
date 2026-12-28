@@ -111,20 +111,24 @@ $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
 $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
 function openSettings(){paused=true;aiming=false;$('panel').style.display='flex'}
 
-// gesekan besi di atas es: desis berbutir yang mengikuti kecepatan bola
+// gesekan di atas es: desis dingin dan renyah yang mengikuti kecepatan bola
 let slider=null,scr=null,slideLevel=0;
 function makeScrape(){
-  const n=ac.sampleRate*2,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
-  let grain=1;
+  const sr=ac.sampleRate,n=sr*2,buf=ac.createBuffer(1,n,sr),d=buf.getChannelData(0);
+  // desis halus + serpihan kristal es yang berderak
+  let grain=1,target=1,crack=0;
   for(let i=0;i<n;i++){
-    if(i%400===0)grain=.35+Math.random()*.65;
-    d[i]=(Math.random()*2-1)*grain;
+    if(i%900===0)target=.55+Math.random()*.45;
+    grain+=(target-grain)*.006;
+    if(Math.random()<90/sr)crack=1+Math.random()*1.4;
+    crack*=.985;
+    d[i]=(Math.random()*2-1)*(grain*.45+crack);
   }
   const src=ac.createBufferSource(),out=ac.createGain();
   src.buffer=buf;src.loop=true;out.gain.value=0;
-  const bands=[[2600,4,.9],[5200,12,.8],[7600,18,.5]].map(([f,q,a])=>{
+  const bands=[['highpass',5500,.7,.7],['peaking',8500,2,.45],['bandpass',2400,.8,.35]].map(([type,f,q,a])=>{
     const b=ac.createBiquadFilter(),v=ac.createGain();
-    b.type='bandpass';b.frequency.value=f;b.Q.value=q;v.gain.value=a;
+    b.type=type;b.frequency.value=f;b.Q.value=q;if(type==='peaking')b.gain.value=6;v.gain.value=a;
     src.connect(b);b.connect(v);v.connect(out);return{b,f};
   });
   out.connect(ac.destination);src.start();
@@ -135,13 +139,13 @@ function slide(){
   const v=slider&&!slider.dead?Math.hypot(slider.vx,slider.vy):0;
   if(!v)slider=null;
   const k=Math.min(1,v/950),play=snd.on&&snd.slide&&!paused&&!over;
-  slideLevel=play?Math.pow(k,1.3)*.3*snd.vol/80:0;
+  slideLevel=play?Math.pow(k,1.2)*.22*snd.vol/80:0;
   try{
     scr=scr||makeScrape();
     const t=ac.currentTime;
     scr.out.gain.setTargetAtTime(slideLevel,t,.03);
-    scr.src.playbackRate.setTargetAtTime(.35+k*1.1,t,.05);
-    scr.bands.forEach(({b,f})=>b.frequency.setTargetAtTime(f*(.6+k*.5),t,.05));
+    scr.src.playbackRate.setTargetAtTime(.45+k*.75,t,.05);
+    scr.bands.forEach(({b,f})=>b.frequency.setTargetAtTime(f*(.75+k*.3),t,.05));
   }catch(e){}
 }
 
