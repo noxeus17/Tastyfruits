@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://tasty-fruits-default-rtdb.asia-southeast1.firebasedatabase.app; base-uri 'none'; form-action 'none'">
 <title>Tasty Fruits</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0e7490;font-family:system-ui,sans-serif}
@@ -47,6 +48,16 @@
   #toast i{position:absolute;left:50%;top:50%;font-style:normal;animation:terbang 1.4s ease-out forwards}
   @keyframes terbang{to{transform:translate(var(--x),var(--y)) rotate(360deg);opacity:0}}
   #rMsg{text-align:center;font-size:13px;margin:6px 0}
+  #home{gap:10px;overflow:auto}
+  #home h1{font-size:36px}
+  #home .mode{border:0;border-radius:22px;width:250px;padding:11px 0;font-size:19px;font-weight:800;background:#fde047;color:#134e4a;box-shadow:0 5px 0 #a16207}
+  #home .mode small{display:block;font-size:11px;font-weight:700}
+  #home .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:250px}
+  #home .grid .menu{width:auto;font-size:14px;padding:10px 0}
+  #dailyList p,#badgeList p{font-size:13px;background:#f0fdfa;border-radius:10px;padding:8px;margin:6px 0 0;text-align:left}
+  #dailyList p.kini{background:#fde047;font-weight:800}
+  #badgeList p.kunci{opacity:.45}
+  #kunciTab{z-index:9}
 </style>
 </head>
 <body>
@@ -64,10 +75,16 @@
   <div style="font-size:44px">🍒🍓🍇🍊🍉</div>
   <h1>Tasty Fruits</h1>
   <p>🪙 <span id="wallet">0</span> koin</p>
-  <button id="play">▶ Play</button>
-  <button class="menu" id="toko">🛒 Toko</button>
-  <button class="menu" id="bukaMisi">📅 Misi</button>
-  <button class="menu" id="lain">🎮 Game lainnya</button>
+  <button class="mode" id="mainAdv">🗺️ Petualangan<small id="advInfo"></small></button>
+  <button class="mode" id="mainKomp">🏆 Kompetitif<small id="kompInfo"></small></button>
+  <div class="grid">
+    <button class="menu" id="bukaDaily">🎁 Harian</button>
+    <button class="menu" id="bukaBadge">🏅 Lencana</button>
+    <button class="menu" id="bukaMisi">📅 Misi</button>
+    <button class="menu" id="toko">🛒 Toko</button>
+    <button class="menu" id="bukaRank">👑 Peringkat</button>
+    <button class="menu" id="lain">🎮 Lainnya</button>
+  </div>
 </div>
 <div class="layar" id="shop"><div>
   <h2>🛒 Toko</h2>
@@ -84,8 +101,8 @@
   <button class="tutup">Kembali</button>
 </div></div>
 <div class="layar" id="gameover"><div>
-  <h2>Permainan Selesai</h2>
-  <p>Skor: <b id="goSkor">0</b><br>Koin didapat: 🪙 <b id="goKoin">0</b></p>
+  <h2 id="goJudul">Permainan Selesai</h2>
+  <p id="goInfo"></p>
   <button id="goMain">▶ Main Lagi</button>
   <button id="goHome">🏠 Home</button>
 </div></div>
@@ -99,6 +116,21 @@
   <h2>📊 Skor saya</h2>
   <div id="riwayatList"></div>
   <button class="tutup">Kembali</button>
+</div></div>
+<div class="layar" id="daily"><div>
+  <h2>🎁 Hadiah Login Harian</h2>
+  <div id="dailyList"></div>
+  <button id="klaim"></button>
+  <button class="tutup">Kembali</button>
+</div></div>
+<div class="layar" id="badge"><div>
+  <h2>🏅 Lencana</h2>
+  <div id="badgeList"></div>
+  <button class="tutup">Kembali</button>
+</div></div>
+<div class="layar" id="kunciTab"><div>
+  <p>Game ini sedang dibuka di tab lain. Supaya progres tidak bentrok, lanjutkan di satu tab saja.</p>
+  <button id="pakaiSini">Main di sini</button>
 </div></div>
 <div id="panel"><div>
   <h2>⚙️ Pengaturan</h2>
@@ -120,10 +152,23 @@ const COLOR=['#fecdd3','#fda4af','#d8b4fe','#fdba74','#fca5a5','#d9f99d','#fbcfe
 const BALL=['#fb7185','#f43f5e','#a855f7','#fb923c','#ef4444','#84cc16','#f472b6','#facc15','#4ade80','#16a34a'];
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 
-function load(){try{return +localStorage.getItem('luncurBest')||0}catch(e){return 0}}
-function save(v){try{localStorage.setItem('luncurBest',v)}catch(e){}}
+// semua progres disimpan dalam SATU catatan, supaya koin, skor, dan bola selalu cocok
+const int=(v,d=0)=>Number.isInteger(v)&&v>=0&&v<1e7?v:d;
+let S=null;
+try{S=JSON.parse(localStorage.getItem('tf2'))}catch(e){}
+if(!S||S.v!==2){
+  // musim baru: poin lama direset, nama, suara, dan tema tetap
+  let lama=null;try{lama=JSON.parse(localStorage.getItem('luncurTema'))}catch(e){}
+  S={v:2,koin:0,stok:3,best:0,level:1,punya:lama&&lama.punya||['buah'],tema:lama&&lama.tema||'buah'};
+  try{['luncurBest','luncurKoin','luncurGame','luncurRiwayat','luncurMisi','luncurStokBom','luncurTema','luncurJuara'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+}
+S.koin=int(S.koin);S.stok=int(S.stok,3);S.best=int(S.best);S.level=int(S.level,1)||1;
+S.run=S.run||{};S.badge=S.badge||{};S.merge=int(S.merge);S.daily=S.daily||{last:'',streak:0};
+let mode=null;  // 'adv' atau 'komp' saat sedang bermain
+const SESI=String(Math.random());
+try{localStorage.setItem('tfSesi',SESI)}catch(e){}
 
-let items,score,best=load(),cur,next,aim,aiming,cool,over,pops,danger,sparks,flash;
+let items,score,best=S.best,cur,next,aim,aiming,cool,over,pops,danger,sparks,flash;
 
 function resize(){
   const s=Math.min(innerWidth/W,innerHeight/H),d=devicePixelRatio||1;
@@ -138,7 +183,7 @@ const rand=()=>{const r=Math.random();return r<.5?0:r<.83?1:2};
 let bombs=0,bombAt=1000,bombMode=false,tick=0;
 function reset(){
   bombs=0;bombMode=false;tick=0;
-  items=[];slider=null;pops=[];sparks=[];flash=0;pesta=0;rekorBaru=false;curEmas=false;nextEmas=false;score=0;cur=rand();next=rand();
+  items=[];slider=null;lv=Math.min(S.level,LEVELS.length);prog=0;lempar=0;diam=0;pops=[];sparks=[];flash=0;pesta=0;rekorBaru=false;curEmas=false;nextEmas=false;score=0;cur=rand();next=rand();
   aim=0;aiming=false;cool=0;over=false;danger=0;
 }
 
@@ -208,22 +253,23 @@ $('sVol').value=snd.vol;
 $('sVol').oninput=e=>{snd.vol=+e.target.value;store()};
 $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
 $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
-let wallet=0;
-try{wallet=+localStorage.getItem('luncurKoin')||0}catch(e){}
-function openHome(){paused=true;aiming=false;bombMode=false;$('wallet').textContent=wallet.toLocaleString('id-ID');$('home').style.display='flex'}
-$('play').onclick=()=>{unlock();if(over)reset();paused=false;$('home').style.display='none'};
+let wallet=S.koin;
+function openHome(){
+  paused=true;aiming=false;bombMode=false;mode=null;
+  $('wallet').textContent=wallet.toLocaleString('id-ID');
+  $('advInfo').textContent=S.level>LEVELS.length?'Semua level tamat! Ulangi level terakhir':'Level '+S.level+' dari '+LEVELS.length+' · kejar target';
+  $('kompInfo').textContent='Tanpa target · rekor '+best.toLocaleString('id-ID');
+  $('home').style.display='flex';
+}
 $('sHome').onclick=()=>{saveGame();$('panel').style.display='none';openHome()};
 // layar akhir: tombol aktif setelah 1 detik agar tidak tersentuh tanpa sengaja
 let rekorBaru=false,curEmas=false,nextEmas=false;
-function riwayat(){
-  try{const d=JSON.parse(localStorage.getItem('luncurRiwayat'));if(d)return d}catch(e){}
-  return{top:[],akhir:[]};
-}
+function riwayat(){return S.riwayat||{top:[],akhir:[]}}
 function catatSkor(n){
   if(!n)return;
   const d=riwayat();
   d.akhir=[n,...d.akhir].slice(0,3);d.top=[...d.top,n].sort((a,b)=>b-a).slice(0,3);
-  try{localStorage.setItem('luncurRiwayat',JSON.stringify(d))}catch(e){}
+  S.riwayat=d;
 }
 function isiRiwayat(){
   const d=riwayat(),el=$('riwayatList');el.textContent='';
@@ -236,31 +282,132 @@ function isiRiwayat(){
     });
   }
 }
-function tampilSelesai(){
-  catatSkor(score);
-  $('goSkor').textContent=$('goKoin').textContent=score.toLocaleString('id-ID');
+function akhir(judul,info,tombol){
+  $('goJudul').textContent=judul;$('goInfo').textContent=info;$('goMain').textContent=tombol;
   $('goMain').disabled=$('goHome').disabled=true;
   $('gameover').style.display='flex';
   setTimeout(()=>$('goMain').disabled=$('goHome').disabled=false,1000);
 }
-function mulaiLagi(){$('gameover').style.display='none';reset();saveGame()}
+function tampilSelesai(){
+  if(mode==='komp'){catatSkor(score);akhir('Permainan Selesai','Skor: '+score+' · Koin didapat: 🪙 '+score,'▶ Main Lagi')}
+  else akhir('Level '+lv+' belum berhasil',sasaran(),'🔁 Coba lagi');
+  saveGame();
+}
+function mulaiLagi(){$('gameover').style.display='none';reset();paused=false;saveGame()}
 $('goMain').onclick=mulaiLagi;
-$('goHome').onclick=()=>{mulaiLagi();openHome()};
+$('goHome').onclick=()=>{$('gameover').style.display='none';openHome()};
+
+// ---- mode petualangan ----
+// jenis: buah (l = tingkat buah), skor, double, triple
+const LV=(jenis,n,lempar,l)=>({jenis,n,lempar,l});
+const LEVELS=[LV('buah',1,15,2),LV('skor',20,30),LV('buah',1,25,3),LV('double',2,35),LV('buah',1,35,4),
+  LV('skor',80,60),LV('buah',3,50,3),LV('buah',1,50,5),LV('triple',1,60),LV('buah',1,70,6),
+  LV('skor',200,130),LV('buah',1,100,7),LV('buah',3,110,5),LV('buah',1,180,8),LV('buah',1,340,9)];
+let lv=1,prog=0,lempar=0,diam=0;
+function sasaran(){
+  const t=LEVELS[lv-1],p=Math.min(prog,t.n)+'/'+t.n;
+  return({buah:'Buat '+FRUIT[t.l]+' '+p,skor:'Raih skor '+p,double:'Buat DOUBLE '+p,triple:'Buat TRIPLE '+p})[t.jenis];
+}
+function maju(jenis,l){
+  if(mode!=='adv'||over)return;
+  const t=LEVELS[lv-1];
+  if(t.jenis!==jenis)return;
+  if(jenis==='skor')prog=score;else if(jenis!=='buah'||l===t.l)prog++;
+}
+function cekLevel(dt){
+  if(mode!=='adv'||over)return;
+  const t=LEVELS[lv-1];
+  if(prog>=t.n){
+    over=true;
+    let info=sasaran();
+    if(lv===S.level){
+      const koin=5+lv;wallet+=koin;S.level++;info+=' · Hadiah 🪙 '+koin;
+      if(lv%5===0){stok++;info+=' + 💣 1'}
+    }
+    lencana();saveGame();cheer(5,true);
+    akhir('🎉 Level '+lv+' selesai!',info,lv<LEVELS.length?'▶ Level berikutnya':'🔁 Main lagi');
+    return;
+  }
+  // lemparan habis: tunggu sampai semua bola diam
+  diam=lempar>=t.lempar&&items.every(a=>!a.vx&&!a.vy)?diam+dt:0;
+  if(diam>1){over=true;tampilSelesai();tone(330,.15,.8,0,'triangle',80)}
+}
+function mulai(m){
+  unlock();mode=m;reset();loadGame();
+  paused=false;$('home').style.display='none';saveGame();
+}
+$('mainAdv').onclick=()=>mulai('adv');
+$('mainKomp').onclick=()=>mulai('komp');
+
+// ---- login harian ----
+const HADIAH=[[5,0],[7,0],[10,0],[12,0],[15,0],[20,0],[30,1]];
+const hari=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const bisaKlaim=()=>hari()>S.daily.last;  // jam HP yang dimundurkan tidak bisa klaim ulang
+const runtunBaru=()=>{const k=new Date();k.setDate(k.getDate()-1);return S.daily.last===hari(k)?S.daily.streak+1:1};
+function isiDaily(){
+  const bisa=bisaKlaim(),n=bisa?runtunBaru():S.daily.streak,kini=(Math.max(1,n)-1)%7;
+  $('dailyList').textContent='';
+  HADIAH.forEach(([k,b],i)=>{
+    const p=document.createElement('p');
+    p.textContent=(i<kini||(i===kini&&!bisa)?'✅ ':'🎁 ')+'Hari '+(i+1)+': 🪙 '+k+(b?' + 💣 '+b:'');
+    if(i===kini)p.className='kini';
+    $('dailyList').appendChild(p);
+  });
+  $('klaim').textContent=bisa?'Ambil hadiah':'Sudah diambil. Datang lagi besok!';
+  $('klaim').disabled=!bisa;
+}
+function openDaily(){isiDaily();$('daily').style.display='flex'}
+$('bukaDaily').onclick=openDaily;
+$('klaim').onclick=()=>{
+  if(!bisaKlaim())return;
+  const n=runtunBaru(),[k,b]=HADIAH[(n-1)%7];
+  S.daily={last:hari(),streak:n};wallet+=k;stok+=b;
+  lencana();saveGame();isiDaily();$('wallet').textContent=wallet.toLocaleString('id-ID');
+  cheer(3,true);toast('🎁 +'+k+' koin'+(b?' dan 💣 1':'')+' · runtun '+n+' hari',true);
+};
+
+// ---- lencana ----
+const BADGE=[
+  ['merge','🌱','Langkah Pertama','Gabungkan buah pertamamu',()=>S.merge>=1],
+  ['rajin','🧺','Pemetik Rajin','Gabungkan 500 buah',()=>S.merge>=500],
+  ['double','✌️','Double!','Buat DOUBLE',()=>S.badge.double],
+  ['triple','🔥','Triple!','Buat WOW TRIPLE',()=>S.badge.triple],
+  ['ace','⚡','ACE!','Gabung 4 kali beruntun',()=>S.badge.ace],
+  ['raja','🍉','Raja Buah','Gabungkan dua semangka',()=>S.badge.raja],
+  ['s100','🥉','Skor 100','Rekor kompetitif 100',()=>best>=100],
+  ['s500','🥇','Skor 500','Rekor kompetitif 500',()=>best>=500],
+  ['lv5','🗺️','Penjelajah','Selesaikan level 5',()=>S.level>5],
+  ['lv15','👑','Penakluk','Selesaikan semua level',()=>S.level>LEVELS.length],
+  ['login7','📆','Setia','Login 7 hari beruntun',()=>S.daily.streak>=7]];
+// flag: lencana yang diraih lewat kejadian (double, triple, ace, raja)
+function lencana(flag){
+  for(const[id,ikon,nama,,cek]of BADGE){
+    if(S.badge[id]||!(id===flag||cek()))continue;
+    S.badge[id]=hari();toast(ikon+' Lencana baru: '+nama,true);
+  }
+}
+$('bukaBadge').onclick=()=>{
+  $('badgeList').textContent='';
+  for(const[id,ikon,nama,cara]of BADGE){
+    const p=document.createElement('p');
+    p.textContent=(S.badge[id]?ikon:'🔒')+' '+nama+' · '+cara;
+    if(!S.badge[id])p.className='kunci';
+    $('badgeList').appendChild(p);
+  }
+  $('badge').style.display='flex';
+};
+
 // misi: tiap kategori diulang dari nol saat harinya, minggunya (Senin), atau bulannya berganti
 const M=(id,nama,target,hadiah)=>({id,nama,target,hadiah});
 const MISI={
-  harian:[M('gabung','Gabungkan 50 buah',50,500),M('double','Buat 3 DOUBLE',3,700),M('skor','Raih 2.000 poin sekali main',2000,1000)],
-  mingguan:[M('gabung','Gabungkan 300 buah',300,2500),M('triple','Buat 3 WOW TRIPLE',3,3000),M('skor','Raih 5.000 poin sekali main',5000,3500)],
-  bulanan:[M('gabung','Gabungkan 1.500 buah',1500,8000),M('double','Buat 60 DOUBLE',60,7000),M('semangka','Buat 3 semangka 🍉',3,10000)]};
+  harian:[M('gabung','Gabungkan 50 buah',50,5),M('double','Buat 3 DOUBLE',3,7),M('skor','Raih 100 poin sekali main',100,10)],
+  mingguan:[M('gabung','Gabungkan 300 buah',300,25),M('triple','Buat 3 WOW TRIPLE',3,30),M('skor','Raih 300 poin sekali main',300,35)],
+  bulanan:[M('gabung','Gabungkan 1.500 buah',1500,80),M('double','Buat 60 DOUBLE',60,70),M('semangka','Buat 3 semangka 🍉',3,100)]};
 let catatan,tabMisi='harian',misiDariGame=false;
 function muatMisi(){
   const d=new Date(),senin=new Date(d);senin.setDate(d.getDate()-(d.getDay()+6)%7);
   const kunci={harian:d.toDateString(),mingguan:senin.toDateString(),bulanan:d.getFullYear()+'-'+d.getMonth()};
-  if(!catatan){
-    try{catatan=JSON.parse(localStorage.getItem('luncurMisi'))}catch(e){}
-    catatan=catatan||{};
-    if(catatan.hari)catatan={harian:{k:catatan.hari,n:catatan.n}};
-  }
+  if(!catatan)catatan=S.misi||{};
   for(const c in kunci)if(!catatan[c]||catatan[c].k!==kunci[c])catatan[c]={k:kunci[c],n:{}};
 }
 function misi(id,nilai,langsung){
@@ -271,10 +418,9 @@ function misi(id,nilai,langsung){
     n[id]=Math.min(m.target,langsung?Math.max(lama,nilai):lama+nilai);
     if(n[id]<m.target)continue;
     wallet+=m.hadiah;
-    try{localStorage.setItem('luncurKoin',wallet)}catch(e){}
     toast('📅 Misi selesai: '+m.nama+' (+'+m.hadiah+' koin)');
   }
-  try{localStorage.setItem('luncurMisi',JSON.stringify(catatan))}catch(e){}
+  S.misi=catatan;
 }
 function isiMisi(){
   muatMisi();$('misiList').textContent='';
@@ -368,6 +514,7 @@ const API_KEY='AIzaSyC-Phtqpd-J6p0FpWui89D55M7n9xq1eI4';
 const DB='https://tasty-fruits-default-rtdb.asia-southeast1.firebasedatabase.app';
 let me={},sending=false;
 try{me=JSON.parse(localStorage.getItem('luncurPemain'))||{}}catch(e){}
+if(me.musim!==2){delete me.sent;delete me.sentName;delete me.at;me.musim=2}
 function saveMe(){try{localStorage.setItem('luncurPemain',JSON.stringify(me))}catch(e){}}
 async function api(url,opt){
   const r=await fetch(url,opt),d=await r.json();
@@ -404,14 +551,15 @@ function badName(name){
       [...words,all].some(w=>BAD_WORD.includes(w)||BAD_WORD.includes(squash(w)));
   });
 }
-const clean=n=>{n=String(n).slice(0,14);return badName(n)?'Pemain':n};
+const NAMA_OK=/^[A-Za-z0-9 ._-]{1,14}$/;
+const clean=n=>{n=String(n).slice(0,14);return !NAMA_OK.test(n)||badName(n)?'Pemain':n};
 // satu permintaan token saja, supaya pemain baru tidak dibuatkan dua identitas
 let tokenP;
 const getToken=()=>tokenP||(tokenP=token().finally(()=>tokenP=null));
 // kabar semangka untuk pemain lain
 async function kirimSemangka(){
   try{
-    const t=await getToken(),name=me.name&&!badName(me.name)?me.name:'Seseorang';
+    const t=await getToken(),name=me.name&&NAMA_OK.test(me.name)&&!badName(me.name)?me.name:'Seseorang';
     await api(DB+'/events/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,at:{'.sv':'timestamp'}})});
   }catch(e){}
 }
@@ -427,12 +575,12 @@ async function cekKabar(){
   if(baru)toast('🍉 '+clean(baru[1].name)+' Berhasil membelah semangka!',true);
 }
 async function sendScore(){
-  if(sending||!me.name||badName(me.name)||!best||(me.sent===best&&me.sentName===me.name))return;
+  if(sending||!me.name||badName(me.name)||!best||(me.sent===best&&me.sentName===me.name)||Date.now()-(me.at||0)<9000)return;
   sending=true;
   try{
     const t=await getToken(),name=me.name,score=best;
-    await api(DB+'/scores/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,score,at:{'.sv':'timestamp'}})});
-    me.sent=score;me.sentName=name;saveMe();
+    await api(DB+'/scores2/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,score,at:{'.sv':'timestamp'}})});
+    me.sent=score;me.sentName=name;me.at=Date.now();saveMe();
   }finally{sending=false}
 }
 let lead=[],toastTimer;
@@ -455,10 +603,13 @@ function toast(msg,party){
 function checkChampion(){
   if(!lead.length)return;
   const[id,v]=lead[0];let old=null;
-  try{old=localStorage.getItem('luncurJuara')}catch(e){}
+  try{old=localStorage.getItem('tfJuara')}catch(e){}
   if(old===id)return;
-  try{localStorage.setItem('luncurJuara',id)}catch(e){return}
-  if(old)toast('👑 Juara 1 baru: '+clean(v.name)+' ('+v.score.toLocaleString('id-ID')+')');
+  try{localStorage.setItem('tfJuara',id)}catch(e){return}
+  if(old){
+    toast('👑 JUARA BERGANTI! '+clean(v.name)+' kini nomor 1 dengan '+v.score.toLocaleString('id-ID')+' poin',true);
+    [523,659,784,1047].forEach((f,n)=>tone(f,.12,.3,n*.12,'triangle'));
+  }
 }
 const CANDA=[
   '🚀 {a} ngebut melewati {b}! Awas, jangan kasih kendor!',
@@ -481,11 +632,12 @@ function checkOvertake(old){
   }
 }
 async function loadTop(){
-  const d=await api(DB+'/scores.json?orderBy="score"&limitToLast=10');
+  const d=await api(DB+'/scores2.json?orderBy="score"&limitToLast=10');
   const old=lead;
-  lead=Object.entries(d||{}).sort((a,b)=>b[1].score-a[1].score||a[1].at-b[1].at);
+  lead=Object.entries(d||{}).filter(([,v])=>v&&Number.isInteger(v.score)).sort((a,b)=>b[1].score-a[1].score||a[1].at-b[1].at);
+  const ganti=old.length&&lead.length&&old[0][0]!==lead[0][0];
   checkChampion();
-  if(sudahMuat)checkOvertake(old);
+  if(sudahMuat&&!ganti)checkOvertake(old);
   sudahMuat=true;
 }
 async function showRank(){
@@ -522,6 +674,12 @@ function coin(x,y){
   g.fillStyle='#fde047';g.beginPath();g.arc(x,y,6.5,0,7);g.fill();
   text('$',x,y+1,10,'#a16207');
 }
+function drawMisi(){
+  g.fillStyle='#99f6e4';g.fillRect(86,12,2,46);
+  text('Level '+lv+' · '+sasaran(),187,25,13);
+  const sisa=Math.max(0,LEVELS[lv-1].lempar-lempar);
+  text('Sisa lemparan: '+sisa,187,47,12,sisa<=5?'#dc2626':'#0f766e');
+}
 // Top 3 di dalam kotak skor: nama rata kiri, skor rata kanan
 function drawTop(){
   g.fillStyle='#99f6e4';g.fillRect(86,12,2,46);
@@ -538,11 +696,13 @@ $('rName').value=me.name||'';
 $('rSave').onclick=()=>{
   const n=$('rName').value.trim().slice(0,14);
   if(!n){$('rMsg').textContent='Nama belum diisi.';return}
+  if(!NAMA_OK.test(n)){$('rMsg').textContent='Pakai huruf, angka, spasi, titik, - atau _ saja.';return}
   if(badName(n)){$('rMsg').textContent='Nama itu tidak pantas. Coba nama lain.';return}
   me.name=n;saveMe();showRank();
 };
-$('rClose').onclick=()=>{paused=false;$('rank').style.display='none'};
+$('rClose').onclick=()=>{paused=!mode;$('rank').style.display='none'};
 function openRank(){paused=true;aiming=false;$('rank').style.display='flex';showRank()}
+$('bukaRank').onclick=openRank;
 
 function point(e){
   const b=cv.getBoundingClientRect();
@@ -578,7 +738,9 @@ cv.addEventListener('pointercancel',()=>aiming=false);
 cv.addEventListener('pointerup',e=>{
   if(!aiming)return;
   aiming=false;
-  if(cool>0||over)return;
+  if(cool>0||over||!mode)return;
+  if(mode==='adv'&&lempar>=LEVELS[lv-1].lempar)return;
+  lempar++;
   setAim(e);
   const sp=950;
   items.push({x:SX,y:SY,vx:Math.sin(aim)*sp,vy:-Math.cos(aim)*sp,l:cur,age:0,in:false});
@@ -589,30 +751,37 @@ function burst(x,y,c,i){
   const t=i*.449+Math.random()*.3,v=90+Math.random()*110;
   sparks.push({x,y,vx:Math.cos(t)*v,vy:Math.sin(t)*v,t:.35+Math.random()*.3,c,r:3+Math.random()*2});
 }
+let kotor=false;
 function merge(a,b){
   const slid=a===slider||b===slider,count=items.length;
   const l=a.l+1,x=(a.x+b.x)/2,y=(a.y+b.y)/2;
   a.dead=b.dead=true;
-  let gain=(l+1)*(l+1)*5;
-  const chain=slid?(slider.fresh>0?slider.chain:0)+1:0;
+  // beruntun: bola hasil gabungan yang langsung bergabung lagi
+  const chain=1+Math.max(a.fresh>0?a.chain:0,b.fresh>0?b.chain:0);
+  let gain=[1,5,10,25][Math.min(chain,4)-1];
   cheer(l,l===FRUIT.length);
   if(l===FRUIT.length){
     // dua buah level terakhir: hilang + skor jumbo
-    gain=10000;flash=.6;pesta=1;letus=0;kirimSemangka();
+    gain=50;flash=.6;pesta=1;letus=0;kirimSemangka();
     for(let i=0;i<60;i++){
       const s=Math.random()*6.283,v=80+Math.random()*320;
       sparks.push({x,y,vx:Math.cos(s)*v,vy:Math.sin(s)*v,t:.6+Math.random()*.8,c:COLOR[i%10]});
     }
   }
   pops.push(l===FRUIT.length?{x:200,y:300,t:2.5,king:true,s:'+'+gain}:chain===2||chain===3?{x,y,t:1.3,combo:chain,s:chain===2?'DOUBLE!':'WOW TRIPLE'}:{x,y,t:1,s:'+'+gain});
+  if(chain>=2&&chain<=3&&l<FRUIT.length)pops.push({x,y:y+34,t:1.3,s:'+'+gain});
+  if(chain>=4&&l<FRUIT.length)pops.push({x:200,y:330,t:1.5,besar:true,s:(chain===4?'ACE!':'AMAZING!')+' +25'});
   // buah hasil gabungan selalu tetap di papan, termasuk saat memenuhi pesanan
   if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1,chain,fresh:1.5});
   for(let i=0;i<14;i++)burst(x,y,COLOR[l%10],i);
   if(slid)slider=items.length>count?items[items.length-1]:null;
   score+=gain;
   misi('gabung',1);if(chain===2)misi('double',1);misi('skor',score,true);if(chain===3)misi('triple',1);if(l===FRUIT.length-1)misi('semangka',1);
-  wallet+=gain;try{localStorage.setItem('luncurKoin',wallet)}catch(e){}
-  if(score>best){best=score;save(best);rekorBaru=true}
+  wallet+=gain;S.merge++;
+  if(mode==='komp'&&score>best){best=score;rekorBaru=true}
+  maju('buah',l);maju('skor');if(chain===2)maju('double');if(chain===3)maju('triple');
+  lencana(l===FRUIT.length?'raja':chain===2?'double':chain===3?'triple':chain>=4?'ace':'');
+  kotor=true;
 }
 
 function step(dt){
@@ -694,11 +863,13 @@ function update(dt){
   const left=danger>0?Math.ceil(4-danger):0;
   if(left>0&&left!==tick)tone(880,.12,.15,0,'square');
   tick=left;
-  if(danger>4){
+  cekLevel(dt);
+  if(kotor){kotor=false;saveGame()}
+  if(!over&&danger>4){
     over=true;tampilSelesai();tone(330,.15,.8,0,'triangle',80);
     sendScore().then(loadTop).catch(()=>{});
     // rekor pribadi dan belum punya nama: minta nama
-    if(rekorBaru)setTimeout(()=>{if(over){openRank();toast('🎉 Rekor baru: '+score.toLocaleString('id-ID')+'! Simpan namamu.',true)}},900);
+    if(mode==='komp'&&rekorBaru)setTimeout(()=>{if(over){openRank();toast('🎉 Rekor baru: '+score.toLocaleString('id-ID')+'! Simpan namamu.',true)}},900);
   }
   pops.forEach(p=>{p.t-=dt;p.y-=30*dt});
   pops=pops.filter(p=>p.t>0);
@@ -746,7 +917,7 @@ function radial(x0,y0,r0,x1,y1,r1,stops){
   stops.forEach(([o,c])=>q.addColorStop(o,c));return q;
 }
 // ---- toko, tema, dan game lainnya ----
-const HARGA_BOM=7000;
+const HARGA_BOM=25;
 // price null = belum dijual. dir = folder gambar 1.png..10.png untuk tema itu
 const TEMA={
   buah:{nama:'Buah',price:0,dir:'',ikon:[...FRUIT]},
@@ -754,20 +925,8 @@ const TEMA={
 };
 // daftar game lain: {nama:'Judul',url:'https://...'}
 const GAME_LAIN=[];
-let stok=0,punya=['buah'],tema='buah';
-try{
-  const b=localStorage.getItem('luncurStokBom');
-  stok=b===null?3:+b||0;
-  if(b===null)localStorage.setItem('luncurStokBom',3);
-  const d=JSON.parse(localStorage.getItem('luncurTema'));
-  if(d){punya=d.punya;tema=TEMA[d.tema]?d.tema:'buah'}
-}catch(e){}
-function simpanToko(){
-  try{
-    localStorage.setItem('luncurKoin',wallet);localStorage.setItem('luncurStokBom',stok);
-    localStorage.setItem('luncurTema',JSON.stringify({punya,tema}));
-  }catch(e){}
-}
+let stok=S.stok,punya=Array.isArray(S.punya)?S.punya:['buah'],tema=TEMA[S.tema]?S.tema:'buah';
+function simpanToko(){saveGame()}
 function pakaiTema(){
   const t=TEMA[tema];
   t.ikon.forEach((c,i)=>{
@@ -799,7 +958,7 @@ function isiToko(){
   }
 }
 $('beliBom').onclick=()=>{
-  if(wallet<HARGA_BOM||!confirm('Beli 1 bom seharga 7.000 koin?'))return;
+  if(wallet<HARGA_BOM||!confirm('Beli 1 bom seharga '+HARGA_BOM+' koin?'))return;
   wallet-=HARGA_BOM;stok++;simpanToko();isiToko();
 };
 $('toko').onclick=()=>{isiToko();$('shop').style.display='flex'};
@@ -866,7 +1025,7 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,6,278,58,14,'#fff');coin(21,36);g.fillStyle='#134e4a';g.font='bold 16px system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillText(score,34,36,50);g.textAlign='center';drawTop();
+  box(8,6,278,58,14,'#fff');coin(21,36);g.fillStyle='#134e4a';g.font='bold 16px system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillText(score,34,36,50);g.textAlign='center';mode==='adv'?drawMisi():drawTop();
   box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);(nextEmas?apelEmas(366,35,21):fruit(next,366,35,Math.min(RAD[next],23)));
   // petunjuk urutan gabungan, dari terkecil ke terbesar
   box(8,68,384,34,14,'#fff');
@@ -901,7 +1060,7 @@ function draw(){
   if(pesta>0){g.globalAlpha=.55;g.fillStyle='#0b1026';g.fillRect(0,0,W,H);g.globalAlpha=1}
   sparks.forEach(p=>{g.globalAlpha=Math.min(1,p.t);g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.r||6,0,7);g.fill()});
   g.globalAlpha=flash*.7;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.globalAlpha=1;
-  pops.forEach(p=>p.king?rajaBuah(p):p.combo?komboArt(p):text(p.s,Math.max(90,Math.min(310,p.x)),p.y,18,'#c2410c'));
+  pops.forEach(p=>p.king?rajaBuah(p):p.combo?komboArt(p):p.besar?text(p.s,200,p.y,38,'#db2777'):text(p.s,Math.max(90,Math.min(310,p.x)),p.y,18,'#c2410c'));
 
   box(20,592,44,44,22,'#0f766e');text('📅',42,615,22,'#fff');
   box(336,650,44,44,22,'#0f766e');g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(358,672,8,0,7);g.stroke();
@@ -923,26 +1082,34 @@ function loop(t){
 // progres tersimpan otomatis di browser ini
 function saveGame(){
   try{
-    if(over)localStorage.removeItem('luncurGame');
-    else localStorage.setItem('luncurGame',JSON.stringify({items,score,cur,next,bombs,bombAt,curEmas,nextEmas,rekorBaru}));
+    if(localStorage.getItem('tfSesi')!==SESI)return;  // tab lama tidak boleh menimpa
+    S.koin=wallet;S.stok=stok;S.best=best;S.punya=punya;S.tema=tema;
+    if(mode)S.run[mode]=over?null:{items,score,cur,next,curEmas,nextEmas,rekorBaru,lv,prog,lempar};
+    localStorage.setItem('tf2',JSON.stringify(S));
   }catch(e){}
 }
 function loadGame(){
-  try{
-    const d=JSON.parse(localStorage.getItem('luncurGame'));
-    if(!d||!Array.isArray(d.items))return;
-    ({items,score,cur,next}=d);
-    curEmas=!!d.curEmas;nextEmas=!!d.nextEmas;rekorBaru=!!d.rekorBaru;
-  }catch(e){}
+  const d=S.run[mode];
+  if(!d||!Array.isArray(d.items)||(mode==='adv'&&d.lv!==lv))return;
+  // data rusak diabaikan supaya game tidak macet
+  const ok=a=>a&&[a.x,a.y,a.vx,a.vy,a.age].every(Number.isFinite)&&Number.isInteger(a.l)&&a.l>=0&&a.l<10;
+  items=d.items.filter(ok);score=int(d.score);
+  cur=int(d.cur)%10;next=int(d.next)%10;prog=int(d.prog);lempar=int(d.lempar);
+  curEmas=!!d.curEmas;nextEmas=!!d.nextEmas;rekorBaru=!!d.rekorBaru;
 }
-reset();loadGame();openHome();
+reset();openHome();if(bisaKlaim())openDaily();
+addEventListener('storage',e=>{
+  if(e.key!=='tfSesi'||e.newValue===SESI)return;
+  paused=true;aiming=false;mode=null;$('kunciTab').style.display='flex';
+});
+$('pakaiSini').onclick=()=>location.reload();
 $('sRiwayat').onclick=()=>{isiRiwayat();$('riwayat').style.display='flex'};
 setInterval(saveGame,1000);
 addEventListener('pagehide',saveGame);
 addEventListener('visibilitychange',saveGame);
 $('sNew').onclick=()=>{
   if(!confirm('Mulai dari awal? Skor dan bola sekarang akan dihapus.'))return;
-  if(!over)catatSkor(score);
+  if(!over&&mode==='komp')catatSkor(score);
   $('gameover').style.display='none';reset();saveGame();$('sClose').onclick();
 };
 requestAnimationFrame(loop);
