@@ -78,7 +78,7 @@
   <p>🪙 <span id="wallet">0</span> koin</p>
   <button class="mode" id="mainAdv">🗺️ Petualangan<small id="advInfo"></small></button>
   <button class="mode" id="mainKomp">🏆 Kompetitif<small id="kompInfo"></small></button>
-  <button class="mode" id="mainMp">⚔️ Multiplayer<small>Satu papan, bergantian, 15 lemparan</small></button>
+  <button class="mode" id="mainMp">⚔️ Multiplayer<small>Satu papan, bergantian, adu cepat gabung 2 semangka</small></button>
   <div class="grid">
     <button class="menu" id="bukaDaily">🎁 Harian</button>
     <button class="menu" id="bukaBadge">🏅 Lencana</button>
@@ -803,6 +803,7 @@ function merge(a,b){
   if(chain>=2&&chain<=3&&l<FRUIT.length)pops.push({x,y:y+34,t:1.3,s:'+'+gain});
   if(chain>=4&&l<FRUIT.length)pops.push({x:200,y:330,t:1.5,besar:true,s:'ACE'});
   if(chain===4&&l<FRUIT.length){kirimKabar('aces');if(mode==='mp')MP.ace++}
+  if(mode==='mp'&&l===FRUIT.length)MP.win=MP.slot;
   // buah hasil gabungan selalu tetap di papan, termasuk saat memenuhi pesanan
   if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1,chain,fresh:1.5});
   for(let i=0;i<14;i++)burst(x,y,COLOR[l%10],i);
@@ -1150,7 +1151,6 @@ $('sNew').onclick=()=>{
 requestAnimationFrame(loop);
 
 // ---- multiplayer: satu papan, bergantian ----
-const MAKS=15;
 var MP=null;
 const lawan=x=>x==='a'?'b':'a';
 const mpGiliran=()=>MP&&MP.ada&&MP.turn===MP.slot&&!MP.shot;
@@ -1159,50 +1159,86 @@ async function mpTulis(path,body){
   const t=await getToken();
   return api(DB+'/rooms/'+MP.code+path+'.json?auth='+t,{method:'PUT',body:JSON.stringify(body)});
 }
-function mpKirim(){
-  const st={seq:++MP.seq,turn:MP.turn,cur,next,sa:MP.s.a,sb:MP.s.b,ta:MP.n.a,tb:MP.n.b,ace:MP.ace,over,
-    items:items.map(a=>[a.x,a.y,a.vx,a.vy,a.l].map(Math.round))};
-  if(MP.shot)st[MP.turn==='a'?'sa':'sb']+=score;
+const simpanRoom=v=>{try{v?localStorage.setItem('tfRoom',JSON.stringify(v)):localStorage.removeItem('tfRoom')}catch(e){}};
+const bacaRoom=()=>{try{return JSON.parse(localStorage.getItem('tfRoom'))}catch(e){return null}};
+// akhir=true: keadaan akhir giliran, dicoba terus sampai terkirim
+function mpKirim(akhirGiliran){
   const room=MP;
-  return room.antre=room.antre.then(()=>MP===room&&mpTulis('/st',st)).catch(()=>toast('Gagal mengirim, cek koneksi'));
+  if(!akhirGiliran&&room.sibuk)return;  // jangan menumpuk antrean saat jaringan lambat
+  const st={seq:++room.seq,turn:room.turn,cur,next,sa:room.s.a,sb:room.s.b,poin:room.shot?score:0,t:room.shot?room.t:room.tAkhir,
+    ace:room.ace,win:room.win,over,items:items.map(a=>[a.x,a.y,a.vx,a.vy,a.l].map(Math.round).concat(a.id=a.id||Math.ceil(Math.random()*1e9)))};
+  room.sibuk=true;
+  return room.antre=room.antre.then(async()=>{
+    while(MP===room){
+      try{await mpTulis('/st',st);break}
+      catch(e){if(!akhirGiliran)break;toast('Koneksi terputus, mencoba lagi...');await new Promise(ok=>setTimeout(ok,2000))}
+    }
+    room.sibuk=false;
+  });
 }
+const bola=([x,y,vx,vy,l,id])=>({x,y,vx,vy,l,id,age:2,in:true});
+// keadaan baru dari lawan masuk antrean, lalu diputar halus oleh mpPutar
 function mpTerima(st){
   if(!st||!(st.seq>MP.seq)||MP.shot)return;
+  MP.seq=st.seq;MP.buf.push(st);
+  while(MP.buf.length>5)MP.buf.shift();
+}
+function mpTerapkan(st){
   if(st.ace>MP.ace)toast('🔥 '+MP.nama[lawan(MP.slot)]+' mendapatkan ACE!',true);
   const ganti=st.turn!==MP.turn;
-  Object.assign(MP,{seq:st.seq,turn:st.turn,ace:st.ace,s:{a:st.sa,b:st.sb},n:{a:st.ta,b:st.tb}});
+  Object.assign(MP,{turn:st.turn,ace:st.ace||0,s:{a:st.sa,b:st.sb},poin:st.poin||0,win:st.win||'',lalu:ganti?0:st.t||0});
   cur=st.cur;next=st.next;
-  items=(st.items||[]).map(([x,y,vx,vy,l])=>({x,y,vx,vy,l,age:2,in:true}));
   if(st.over)mpSelesai();else if(ganti&&st.turn===MP.slot)toast('Giliranmu!');
+}
+function mpPutar(dt){
+  let g_=MP.gerak;
+  if(!g_){
+    if(!MP.buf.length){MP.tunggu=0;return}
+    MP.tunggu+=dt;
+    if(MP.buf.length<2&&MP.tunggu<.15)return;
+    const st=MP.buf.shift(),lama=new Map(items.map(a=>[a.id,a]));
+    items=(st.items||[]).map(v=>{
+      const a=bola(v),o=lama.get(a.id);
+      a.ke=[a.x,a.y];if(o){a.x=o.x;a.y=o.y}else a.pop=1;
+      a.dari=[a.x,a.y];return a;
+    });
+    g_=MP.gerak={st,p:0,lama:Math.max(.06,Math.min(.5,(st.t||0)-MP.lalu))};
+  }
+  g_.p=Math.min(1,g_.p+dt/g_.lama*(MP.buf.length>2?1.6:1));
+  items.forEach(a=>{a.x=a.dari[0]+(a.ke[0]-a.dari[0])*g_.p;a.y=a.dari[1]+(a.ke[1]-a.dari[1])*g_.p;if(a.pop)a.pop=Math.max(0,a.pop-dt*4)});
+  if(g_.p===1){MP.gerak=null;mpTerapkan(g_.st)}
 }
 function mpSelesai(){
   if(over)return;
-  over=true;
-  const aku=MP.s[MP.slot],dia=MP.s[lawan(MP.slot)];
-  akhir(aku>dia?'🎉 Kamu menang!':aku<dia?'Lawan menang':'Seri!','Kamu '+aku+' · '+MP.nama[lawan(MP.slot)]+' '+dia,'🏠 Kembali');
+  over=true;simpanRoom(null);
+  const menang=MP.win===MP.slot;
+  akhir(menang?'🎉 Kamu menang!':'Lawan menang',(menang?'':MP.nama[lawan(MP.slot)]+' menang. ')+(items.some(a=>a.y+RAD[a.l]>LINE)?'Papan penuh.':'Dua semangka berhasil digabung!'),'🏠 Kembali');
 }
 function mpUpdate(dt){
   kembangApi(dt);flash=Math.max(0,flash-dt*1.5);
   sparks.forEach(p=>{p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=200*dt});sparks=sparks.filter(p=>p.t>0);
   pops.forEach(p=>{p.t-=dt;p.y-=30*dt});pops=pops.filter(p=>p.t>0);
-  if(!MP||!MP.shot||over)return;
+  if(!MP||over)return;
+  if(!MP.shot){mpPutar(dt);return}
   cool-=dt;MP.t+=dt;MP.kirim-=dt;
   for(let i=0;i<6;i++)step(dt/6);
   items.forEach(a=>{if(a.fresh>0)a.fresh-=dt;if(a.pop)a.pop=Math.max(0,a.pop-dt*4)});
-  if(MP.t>.5&&(MP.t>8||items.every(a=>!a.vx&&!a.vy))){
+  if(MP.win||(MP.t>.5&&(MP.t>8||items.every(a=>!a.vx&&!a.vy)))){
     items.forEach(a=>a.vx=a.vy=0);
-    const me_=MP.slot;MP.s[me_]+=score;score=0;MP.n[me_]++;MP.shot=false;MP.turn=lawan(me_);
-    const tamat=items.some(a=>a.y+RAD[a.l]>LINE)||(MP.n.a>=MAKS&&MP.n.b>=MAKS);
-    if(tamat){mpSelesai()}
-    mpKirim();
-  }else if(MP.kirim<=0){MP.kirim=.2;mpKirim()}
+    const aku=MP.slot;
+    // papan penuh: yang melempar kalah
+    if(!MP.win&&items.some(a=>a.y+RAD[a.l]>LINE))MP.win=lawan(aku);
+    MP.s[aku]+=score;score=0;MP.shot=false;MP.tAkhir=MP.t;MP.lalu=0;MP.poin=0;MP.turn=lawan(aku);
+    if(MP.win)mpSelesai();
+    mpKirim(true);
+  }else if(MP.kirim<=0){MP.kirim=.1;mpKirim()}
 }
 function drawMp(){
   if(!MP)return;
-  text('Room '+MP.code,187,17,12);
-  const k=MP.slot,l=lawan(k),live=x=>MP.s[x]+(MP.shot&&x===k?score:0);
+  text('Room '+MP.code+' · gabung 2 🍉',187,17,12);
+  const k=MP.slot,l=lawan(k),live=x=>MP.s[x]+(MP.turn===x?(MP.shot?score:MP.poin):0);
   text('Kamu '+live(k)+'  vs  '+MP.nama[l]+' '+live(l),187,35,13);
-  text(!MP.ada?'Menunggu lawan...':(MP.turn===k?'Giliranmu':'Giliran lawan')+' · sisa '+(MAKS-MP.n[k]),187,52,12,MP.turn===k?'#c2410c':'#0f766e');
+  text(!MP.ada?'Menunggu lawan...':MP.turn===k?'Giliranmu':'Giliran lawan',187,52,12,MP.turn===k?'#c2410c':'#0f766e');
 }
 // terapkan perubahan dari server ke salinan room
 function mpEvent(e){
@@ -1215,22 +1251,40 @@ function mpEvent(e){
   if(p.b&&!MP.ada){MP.ada=true;toast('⚔️ Pertandingan dimulai!')}
   mpTerima(MP.room.st);
 }
+function mpMasuk(code,slot){
+  mode='mp';reset();paused=false;$('home').style.display='none';
+  MP={code,slot,turn:'a',seq:0,ace:0,s:{a:0,b:0},poin:0,win:'',nama:{a:'Pemain',b:'Pemain'},ada:false,shot:false,t:0,tAkhir:0,lalu:0,kirim:0,sibuk:false,buf:[],gerak:null,tunggu:0,antre:Promise.resolve(),room:{}};
+}
+function mpDengar(){
+  MP.es=new EventSource(DB+'/rooms/'+MP.code+'.json');
+  MP.es.addEventListener('put',mpEvent);
+}
+async function mpSambung(lama){
+  const d=await api(DB+'/rooms/'+lama.code+'.json'),p=d&&d.p&&d.p[lama.slot],st=d&&d.st;
+  if(!p||p.uid!==me.uid||!st||st.over){simpanRoom(null);toast('Pertandingan itu sudah berakhir');return}
+  mpMasuk(lama.code,lama.slot);
+  items=(st.items||[]).map(bola);mpTerapkan(st);MP.seq=st.seq;
+  // terputus di tengah lemparanku: lanjutkan lemparan itu
+  if(st.turn===lama.slot&&st.poin!==undefined&&items.some(a=>a.vx||a.vy)){MP.shot=true;MP.t=st.t;score=st.poin}
+  mpDengar();toast('Tersambung kembali');
+}
 async function mpMulai(){
   unlock();
-  const isi=prompt('Masukkan kode room dari temanmu.\nKosongkan untuk membuat room baru.');
-  if(isi===null)return;
   try{
     await getToken();
+    const lama=bacaRoom();
+    if(lama&&confirm('Sambung lagi ke room '+lama.code+'?'))return await mpSambung(lama);
+    const isi=prompt('Masukkan kode room dari temanmu.\nKosongkan untuk membuat room baru.');
+    if(isi===null)return;
     let code=isi.trim(),slot=code?'b':'a';
     if(code&&!/^\d{5}$/.test(code))return toast('Kode room terdiri dari 5 angka');
     if(!code)code=String(Math.floor(10000+Math.random()*90000));
     else{const p=await api(DB+'/rooms/'+code+'/p.json');if(!p||!p.a)return toast('Room tidak ditemukan');if(p.b)return toast('Room sudah penuh')}
-    mode='mp';reset();paused=false;$('home').style.display='none';
-    MP={code,slot,turn:'a',seq:0,ace:0,s:{a:0,b:0},n:{a:0,b:0},nama:{a:'Pemain',b:'Pemain'},ada:false,shot:false,kirim:0,antre:Promise.resolve(),room:{}};
+    mpMasuk(code,slot);
     await mpTulis('/p/'+slot,{uid:me.uid,name:clean(me.name||'Pemain')});
-    if(slot==='a'){await mpKirim();toast('Kirim kode '+code+' ke temanmu')}
-    MP.es=new EventSource(DB+'/rooms/'+code+'.json');
-    MP.es.addEventListener('put',mpEvent);
+    simpanRoom({code,slot});
+    if(slot==='a'){await mpKirim(true);toast('Kirim kode '+code+' ke temanmu')}
+    mpDengar();
   }catch(e){openHome();toast('Gagal masuk room: '+e.message)}
 }
 $('mainMp').onclick=mpMulai;
