@@ -1142,7 +1142,12 @@ function draw(){
   g.save();g.beginPath();g.moveTo(L+13,TOP);g.lineTo(R-13,TOP);g.quadraticCurveTo(R,TOP,R,TOP+13);
   g.lineTo(R,LINE+12);g.quadraticCurveTo(R,LINE+24,R-13,LINE+24);g.lineTo(L+13,LINE+24);
   g.quadraticCurveTo(L,LINE+24,L,LINE+12);g.lineTo(L,TOP+13);g.quadraticCurveTo(L,TOP,L+13,TOP);g.closePath();
-  g.fillStyle='rgba(225,250,255,.13)';g.fill();g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.42)';g.stroke();g.restore();
+  const boardGlass=g.createLinearGradient(0,TOP,0,LINE+24);
+  boardGlass.addColorStop(0,'rgba(220,250,255,.34)');
+  boardGlass.addColorStop(.55,'rgba(218,248,255,.30)');
+  boardGlass.addColorStop(1,'rgba(210,246,250,.38)');
+  g.fillStyle=boardGlass;g.fill();
+  g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.56)';g.stroke();g.restore();
 
   // top score / leaderboard card
   roundPanel(8,6,278,58,16,'rgba(255,255,255,.77)','rgba(230,255,255,.46)','rgba(255,255,255,.78)');
@@ -1161,9 +1166,12 @@ function draw(){
   });
 
   // dashed drop line
-  g.save();g.setLineDash([10,8]);g.lineWidth=3;
-  const blink=Math.floor(performance.now()/150)%2;
-  g.strokeStyle=danger>0?(blink?'#ef4444':'#fecaca'):'#4dd4b0';g.lineWidth=danger>0?5:3;
+  g.save();g.setLineDash([10,8]);g.lineCap='round';
+  const blink=Math.floor(performance.now()/220)%2;
+  // Always-red boundary for clear separation from the aqua playfield.
+  g.shadowColor='rgba(220,38,55,.38)';g.shadowBlur=blink?7:3;
+  g.strokeStyle=danger>0?(blink?'#b91c1c':'#ff5b65'):(blink?'#f04452':'#ff6872');
+  g.lineWidth=danger>0?5:4;
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();g.restore();
 
   // fruits in play
