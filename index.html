@@ -41,7 +41,7 @@
   #rank li.me{background:#ccfbf1;font-weight:700}
   #rank input{box-sizing:border-box;width:100%;font-size:16px;padding:10px;border:2px solid #99f6e4;border-radius:10px}
   #rank button{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:15px;font-weight:700}
-  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:86vw;background:#fde047;color:#134e4a;font-weight:700;padding:10px 16px;border-radius:12px;text-align:center;pointer-events:none;display:none;z-index:4}
+  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:86vw;background:rgba(253,224,71,.75);color:#134e4a;font-weight:700;padding:10px 16px;border-radius:12px;text-align:center;pointer-events:none;display:none;z-index:4}
   #toast.pesta{animation:pop .6s cubic-bezier(.2,1.8,.4,1)}
   @keyframes pop{from{transform:translateX(-50%) scale(.2) rotate(-12deg)}to{transform:translateX(-50%) scale(1)}}
   #toast i{position:absolute;left:50%;top:50%;font-style:normal;animation:terbang 1.4s ease-out forwards}
@@ -501,13 +501,16 @@ function coin(x,y){
   g.fillStyle='#fde047';g.beginPath();g.arc(x,y,6.5,0,7);g.fill();
   text('$',x,y+1,10,'#a16207');
 }
-// Top 3 di dalam kotak skor
+// Top 3 di dalam kotak skor: nama rata kiri, skor rata kanan
 function drawTop(){
-  g.fillStyle='#99f6e4';g.fillRect(118,12,2,46);
-  if(!lead.length){text('🏆 Jadilah juara!',202,35,12);return}
+  g.fillStyle='#99f6e4';g.fillRect(86,12,2,46);
+  if(!lead.length){text('🏆 Jadilah juara!',187,35,12);return}
   lead.slice(0,3).forEach(([id,v],i)=>{
-    const n=clean(v.name),short=n.length>8?n.slice(0,7)+'…':n;
-    text(['🥇','🥈','🥉'][i]+' '+short+' '+v.score.toLocaleString('id-ID'),202,18+i*17,12,id===me.uid?'#c2410c':'#134e4a');
+    const y=19+i*16,c=id===me.uid?'#c2410c':'#134e4a';
+    g.font='bold 11px system-ui,sans-serif';g.textBaseline='middle';g.textAlign='left';
+    g.fillStyle=c;g.fillText(['🥇','🥈','🥉'][i]+' '+clean(v.name),95,y,120);
+    g.textAlign='right';g.fillText(v.score.toLocaleString('id-ID'),278,y,60);
+    g.textAlign='center';
   });
 }
 $('rName').value=me.name||'';
@@ -842,7 +845,7 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,6,278,58,14,'#fff');text(score,72,36,24);coin(72-g.measureText(score).width/2-12,36);drawTop();
+  box(8,6,278,58,14,'#fff');coin(21,36);g.fillStyle='#134e4a';g.font='bold 16px system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillText(score,34,36,50);g.textAlign='center';drawTop();
   box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);(nextEmas?apelEmas(366,35,21):fruit(next,366,35,Math.min(RAD[next],23)));
   // petunjuk urutan gabungan, dari terkecil ke terbesar
   box(8,68,384,34,14,'#fff');
