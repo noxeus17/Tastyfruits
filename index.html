@@ -58,6 +58,7 @@
   #dailyList p.kini{background:#fde047;font-weight:800}
   #badgeList p.kunci{opacity:.45}
   #kunciTab{z-index:9}
+  #panel>div{max-height:90vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -77,6 +78,7 @@
   <p>🪙 <span id="wallet">0</span> koin</p>
   <button class="mode" id="mainAdv">🗺️ Petualangan<small id="advInfo"></small></button>
   <button class="mode" id="mainKomp">🏆 Kompetitif<small id="kompInfo"></small></button>
+  <button class="mode" id="mainMp">⚔️ Multiplayer<small>Satu papan, bergantian, 15 lemparan</small></button>
   <div class="grid">
     <button class="menu" id="bukaDaily">🎁 Harian</button>
     <button class="menu" id="bukaBadge">🏅 Lencana</button>
@@ -142,6 +144,13 @@
   <button id="sRiwayat">📊 Skor saya</button>
   <button id="sHome">🏠 Home</button>
   <button id="sNew">Mulai dari awal</button>
+  <div id="devBox" style="display:none">
+    <h3>Mode developer (skor tidak dikirim)</h3>
+    <button data-c="koin">+1000 koin</button><button data-c="bom">+5 bom</button>
+    <button data-c="buah">Naikkan bola sekarang</button><button data-c="level">Lompat 1 level</button>
+    <button data-c="ace">Tes pengumuman ACE</button><button data-c="semangka">Tes pengumuman semangka</button>
+    <button data-c="kosong">Kosongkan papan</button><button data-c="mati">Matikan &amp; kembalikan progres</button>
+  </div>
   <button id="sClose">Kembali bermain</button>
 </div></div>
 <script>
@@ -255,7 +264,7 @@ $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
 $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
 let wallet=S.koin;
 function openHome(){
-  paused=true;aiming=false;bombMode=false;mode=null;
+  paused=true;aiming=false;bombMode=false;mpKeluar();mode=null;
   $('wallet').textContent=wallet.toLocaleString('id-ID');
   $('advInfo').textContent=S.level>LEVELS.length?'Semua level tamat! Ulangi level terakhir':'Level '+S.level+' dari '+LEVELS.length+' · kejar target';
   $('kompInfo').textContent='Tanpa target · rekor '+best.toLocaleString('id-ID');
@@ -294,7 +303,7 @@ function tampilSelesai(){
   saveGame();
 }
 function mulaiLagi(){$('gameover').style.display='none';reset();paused=false;saveGame()}
-$('goMain').onclick=mulaiLagi;
+$('goMain').onclick=()=>{if(mode==='mp'){$('gameover').style.display='none';openHome()}else mulaiLagi()};
 $('goHome').onclick=()=>{$('gameover').style.display='none';openHome()};
 
 // ---- mode petualangan ----
@@ -557,10 +566,12 @@ const clean=n=>{n=String(n).slice(0,14);return !NAMA_OK.test(n)||badName(n)?'Pem
 let tokenP;
 const getToken=()=>tokenP||(tokenP=token().finally(()=>tokenP=null));
 // kabar semangka untuk pemain lain
-async function kirimSemangka(){
+const kirimSemangka=()=>kirimKabar('events');
+async function kirimKabar(jalur){
+  if(dev())return;
   try{
     const t=await getToken(),name=me.name&&NAMA_OK.test(me.name)&&!badName(me.name)?me.name:'Seseorang';
-    await api(DB+'/events/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,at:{'.sv':'timestamp'}})});
+    await api(DB+'/'+jalur+'/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,at:{'.sv':'timestamp'}})});
   }catch(e){}
 }
 let kabarTerakhir=null;
@@ -575,7 +586,7 @@ async function cekKabar(){
   if(baru)toast('🍉 '+clean(baru[1].name)+' Berhasil membelah semangka!',true);
 }
 async function sendScore(){
-  if(sending||!me.name||badName(me.name)||!best||(me.sent===best&&me.sentName===me.name)||Date.now()-(me.at||0)<9000)return;
+  if(dev()||sending||!me.name||badName(me.name)||!best||(me.sent===best&&me.sentName===me.name)||Date.now()-(me.at||0)<9000)return;
   sending=true;
   try{
     const t=await getToken(),name=me.name,score=best;
@@ -740,6 +751,7 @@ cv.addEventListener('pointerdown',e=>{
   if(Math.hypot(p.x-42,p.y-616)<26){openMisi(true);return}
   if(Math.hypot(p.x-42,p.y-672)<30){bombMode=!bombMode&&stok>0;if(!stok)pops.push({x:200,y:160,t:1.5,s:'Beli bom di 🛒 Toko'});return}
   if(bombMode){
+    if(mode==='mp'){bombMode=false;return}
     const a=items.find(a=>Math.hypot(p.x-a.x,p.y-a.y)<RAD[a.l]+6);
     if(a&&a.l>2){pops.push({x:200,y:160,t:1.5,s:'Bom hanya untuk 🍒 🍓 🍇'});return}
     if(a){
@@ -757,6 +769,7 @@ cv.addEventListener('pointerup',e=>{
   if(!aiming)return;
   aiming=false;
   if(cool>0||over||!mode)return;
+  if(mode==='mp'){if(!mpGiliran())return;MP.shot=true;MP.t=0;curEmas=nextEmas=false}
   if(mode==='adv'&&lempar>=LEVELS[lv-1].lempar)return;
   lempar++;
   setAim(e);
@@ -789,6 +802,7 @@ function merge(a,b){
   pops.push(l===FRUIT.length?{x:200,y:300,t:2.5,king:true,s:'+'+gain}:chain===2||chain===3?{x,y,t:1.3,combo:chain,s:chain===2?'DOUBLE!':'WOW TRIPLE'}:{x,y,t:1,s:'+'+gain});
   if(chain>=2&&chain<=3&&l<FRUIT.length)pops.push({x,y:y+34,t:1.3,s:'+'+gain});
   if(chain>=4&&l<FRUIT.length)pops.push({x:200,y:330,t:1.5,besar:true,s:'ACE'});
+  if(chain===4&&l<FRUIT.length){kirimKabar('aces');if(mode==='mp')MP.ace++}
   // buah hasil gabungan selalu tetap di papan, termasuk saat memenuhi pesanan
   if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1,chain,fresh:1.5});
   for(let i=0;i<14;i++)burst(x,y,COLOR[l%10],i);
@@ -868,6 +882,7 @@ function rajaBuah(p){
   g.restore();
 }
 function update(dt){
+  if(mode==='mp'){mpUpdate(dt);return}
   kembangApi(dt);
   flash=Math.max(0,flash-dt*1.5);
   sparks.forEach(p=>{p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=200*dt});
@@ -935,7 +950,7 @@ function radial(x0,y0,r0,x1,y1,r1,stops){
   stops.forEach(([o,c])=>q.addColorStop(o,c));return q;
 }
 // ---- toko, tema, dan game lainnya ----
-const HARGA_BOM=25;
+const HARGA_BOM=150;
 // price null = belum dijual. dir = folder gambar 1.png..10.png untuk tema itu
 const TEMA={
   buah:{nama:'Buah',price:0,dir:'',ikon:[...FRUIT]},
@@ -1043,7 +1058,7 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,6,278,58,14,'#fff');coin(21,36);g.fillStyle='#134e4a';g.font='bold 16px system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillText(score,34,36,50);g.textAlign='center';mode==='adv'?drawMisi():drawTop();
+  box(8,6,278,58,14,'#fff');coin(21,36);g.fillStyle='#134e4a';g.font='bold 16px system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillText(score,34,36,50);g.textAlign='center';mode==='mp'?drawMp():mode==='adv'?drawMisi():drawTop();
   box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);(nextEmas?apelEmas(366,35,21):fruit(next,366,35,Math.min(RAD[next],23)));
   // petunjuk urutan gabungan, dari terkecil ke terbesar
   box(8,68,384,34,14,'#fff');
@@ -1103,7 +1118,7 @@ function saveGame(){
   try{
     if(localStorage.getItem('tfSesi')!==SESI)return;  // tab lama tidak boleh menimpa
     S.koin=wallet;S.stok=stok;S.best=best;S.punya=punya;S.tema=tema;
-    if(mode)S.run[mode]=over?null:{items,score,cur,next,curEmas,nextEmas,rekorBaru,lv,prog,lempar};
+    if(mode&&mode!=='mp')S.run[mode]=over?null:{items,score,cur,next,curEmas,nextEmas,rekorBaru,lv,prog,lempar};
     localStorage.setItem('tf2',JSON.stringify(S));
   }catch(e){}
 }
@@ -1127,14 +1142,139 @@ setInterval(saveGame,1000);
 addEventListener('pagehide',saveGame);
 addEventListener('visibilitychange',saveGame);
 $('sNew').onclick=()=>{
+  if(mode==='mp')return toast('Tidak bisa di multiplayer');
   if(!confirm('Mulai dari awal? Skor dan bola sekarang akan dihapus.'))return;
   if(!over&&mode==='komp')catatSkor(score);
   $('gameover').style.display='none';reset();saveGame();$('sClose').onclick();
 };
 requestAnimationFrame(loop);
+
+// ---- multiplayer: satu papan, bergantian ----
+const MAKS=15;
+var MP=null;
+const lawan=x=>x==='a'?'b':'a';
+const mpGiliran=()=>MP&&MP.ada&&MP.turn===MP.slot&&!MP.shot;
+function mpKeluar(){if(MP&&MP.es)MP.es.close();MP=null}
+async function mpTulis(path,body){
+  const t=await getToken();
+  return api(DB+'/rooms/'+MP.code+path+'.json?auth='+t,{method:'PUT',body:JSON.stringify(body)});
+}
+function mpKirim(){
+  const st={seq:++MP.seq,turn:MP.turn,cur,next,sa:MP.s.a,sb:MP.s.b,ta:MP.n.a,tb:MP.n.b,ace:MP.ace,over,
+    items:items.map(a=>[a.x,a.y,a.vx,a.vy,a.l].map(Math.round))};
+  if(MP.shot)st[MP.turn==='a'?'sa':'sb']+=score;
+  const room=MP;
+  return room.antre=room.antre.then(()=>MP===room&&mpTulis('/st',st)).catch(()=>toast('Gagal mengirim, cek koneksi'));
+}
+function mpTerima(st){
+  if(!st||!(st.seq>MP.seq)||MP.shot)return;
+  if(st.ace>MP.ace)toast('🔥 '+MP.nama[lawan(MP.slot)]+' mendapatkan ACE!',true);
+  const ganti=st.turn!==MP.turn;
+  Object.assign(MP,{seq:st.seq,turn:st.turn,ace:st.ace,s:{a:st.sa,b:st.sb},n:{a:st.ta,b:st.tb}});
+  cur=st.cur;next=st.next;
+  items=(st.items||[]).map(([x,y,vx,vy,l])=>({x,y,vx,vy,l,age:2,in:true}));
+  if(st.over)mpSelesai();else if(ganti&&st.turn===MP.slot)toast('Giliranmu!');
+}
+function mpSelesai(){
+  if(over)return;
+  over=true;
+  const aku=MP.s[MP.slot],dia=MP.s[lawan(MP.slot)];
+  akhir(aku>dia?'🎉 Kamu menang!':aku<dia?'Lawan menang':'Seri!','Kamu '+aku+' · '+MP.nama[lawan(MP.slot)]+' '+dia,'🏠 Kembali');
+}
+function mpUpdate(dt){
+  kembangApi(dt);flash=Math.max(0,flash-dt*1.5);
+  sparks.forEach(p=>{p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=200*dt});sparks=sparks.filter(p=>p.t>0);
+  pops.forEach(p=>{p.t-=dt;p.y-=30*dt});pops=pops.filter(p=>p.t>0);
+  if(!MP||!MP.shot||over)return;
+  cool-=dt;MP.t+=dt;MP.kirim-=dt;
+  for(let i=0;i<6;i++)step(dt/6);
+  items.forEach(a=>{if(a.fresh>0)a.fresh-=dt;if(a.pop)a.pop=Math.max(0,a.pop-dt*4)});
+  if(MP.t>.5&&(MP.t>8||items.every(a=>!a.vx&&!a.vy))){
+    items.forEach(a=>a.vx=a.vy=0);
+    const me_=MP.slot;MP.s[me_]+=score;score=0;MP.n[me_]++;MP.shot=false;MP.turn=lawan(me_);
+    const tamat=items.some(a=>a.y+RAD[a.l]>LINE)||(MP.n.a>=MAKS&&MP.n.b>=MAKS);
+    if(tamat){mpSelesai()}
+    mpKirim();
+  }else if(MP.kirim<=0){MP.kirim=.2;mpKirim()}
+}
+function drawMp(){
+  if(!MP)return;
+  text('Room '+MP.code,187,17,12);
+  const k=MP.slot,l=lawan(k),live=x=>MP.s[x]+(MP.shot&&x===k?score:0);
+  text('Kamu '+live(k)+'  vs  '+MP.nama[l]+' '+live(l),187,35,13);
+  text(!MP.ada?'Menunggu lawan...':(MP.turn===k?'Giliranmu':'Giliran lawan')+' · sisa '+(MAKS-MP.n[k]),187,52,12,MP.turn===k?'#c2410c':'#0f766e');
+}
+// terapkan perubahan dari server ke salinan room
+function mpEvent(e){
+  if(!MP)return;
+  const{path,data}=JSON.parse(e.data),k=path.split('/').filter(Boolean);
+  if(!k.length)MP.room=data||{};
+  else{let o=MP.room;k.slice(0,-1).forEach(x=>o=o[x]=o[x]||{});o[k[k.length-1]]=data}
+  const p=MP.room.p||{};
+  for(const x of['a','b'])if(p[x])MP.nama[x]=clean(p[x].name);
+  if(p.b&&!MP.ada){MP.ada=true;toast('⚔️ Pertandingan dimulai!')}
+  mpTerima(MP.room.st);
+}
+async function mpMulai(){
+  unlock();
+  const isi=prompt('Masukkan kode room dari temanmu.\nKosongkan untuk membuat room baru.');
+  if(isi===null)return;
+  try{
+    await getToken();
+    let code=isi.trim(),slot=code?'b':'a';
+    if(code&&!/^\d{5}$/.test(code))return toast('Kode room terdiri dari 5 angka');
+    if(!code)code=String(Math.floor(10000+Math.random()*90000));
+    else{const p=await api(DB+'/rooms/'+code+'/p.json');if(!p||!p.a)return toast('Room tidak ditemukan');if(p.b)return toast('Room sudah penuh')}
+    mode='mp';reset();paused=false;$('home').style.display='none';
+    MP={code,slot,turn:'a',seq:0,ace:0,s:{a:0,b:0},n:{a:0,b:0},nama:{a:'Pemain',b:'Pemain'},ada:false,shot:false,kirim:0,antre:Promise.resolve(),room:{}};
+    await mpTulis('/p/'+slot,{uid:me.uid,name:clean(me.name||'Pemain')});
+    if(slot==='a'){await mpKirim();toast('Kirim kode '+code+' ke temanmu')}
+    MP.es=new EventSource(DB+'/rooms/'+code+'.json');
+    MP.es.addEventListener('put',mpEvent);
+  }catch(e){openHome();toast('Gagal masuk room: '+e.message)}
+}
+$('mainMp').onclick=mpMulai;
+
+// ---- mode developer: ketuk judul Pengaturan 5x ----
+function dev(){try{return localStorage.getItem('tfDev')!==null}catch(e){return false}}
+let ketuk=0;
+const tampilDev=()=>$('devBox').style.display=dev()?'block':'none';
+$('panel').querySelector('h2').onclick=()=>{
+  if(dev()||++ketuk<5)return;
+  ketuk=0;saveGame();
+  try{localStorage.setItem('tfDev',localStorage.getItem('tf2'))}catch(e){return}
+  tampilDev();toast('Mode developer aktif');
+};
+$('devBox').onclick=e=>{
+  const c=e.target.dataset.c;if(!c)return;
+  if(c==='mati'){
+    localStorage.setItem('tf2',localStorage.getItem('tfDev'));localStorage.removeItem('tfDev');
+    localStorage.setItem('tfSesi','x');location.reload();return;
+  }
+  if(c==='ace'){pops.push({x:200,y:330,t:1.5,besar:true,s:'ACE'});toast('🔥 Developer mendapatkan ACE!',true)}
+  else if(c==='semangka')toast('🍉 Developer Berhasil membelah semangka!',true);
+  else if(mode==='mp')return toast('Cheat ini tidak berlaku di multiplayer');
+  else if(c==='koin')wallet+=1000;
+  else if(c==='bom')stok+=5;
+  else if(c==='buah')cur=Math.min(cur+1,FRUIT.length-1);
+  else if(c==='level'){S.level=Math.min(S.level+1,LEVELS.length);if(mode==='adv')reset()}
+  else if(c==='kosong'){items=[];danger=0}
+  saveGame();if(mode)$('sClose').onclick();else openHome();
+};
+tampilDev();
+
 const refreshTop=()=>{if(!document.hidden)loadTop().catch(()=>{})};
 refreshTop();setInterval(refreshTop,30000);
-const cek=()=>cekKabar().catch(()=>{});
+let aceTerakhir=null;
+async function cekAce(){
+  if(document.hidden)return;
+  const d=await api(DB+'/aces.json?orderBy="at"&limitToLast=5');
+  const list=Object.entries(d||{}).sort((a,b)=>a[1].at-b[1].at),batas=aceTerakhir;
+  aceTerakhir=list.length?Math.max(batas||0,list[list.length-1][1].at):batas||0;
+  const baru=batas===null?null:list.filter(([id,v])=>id!==me.uid&&v.at>batas).pop();
+  if(baru&&mode!=='mp')toast('🔥 '+clean(baru[1].name)+' mendapatkan ACE!',true);
+}
+const cek=()=>{cekKabar().catch(()=>{});cekAce().catch(()=>{})};
 cek();setInterval(cek,10000);
 // kirim rekor baru secara berkala
 setInterval(()=>sendScore().catch(()=>{}),10000);
