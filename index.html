@@ -405,11 +405,32 @@ function badName(name){
   });
 }
 const clean=n=>{n=String(n).slice(0,14);return badName(n)?'Pemain':n};
+// satu permintaan token saja, supaya pemain baru tidak dibuatkan dua identitas
+let tokenP;
+const getToken=()=>tokenP||(tokenP=token().finally(()=>tokenP=null));
+// kabar semangka untuk pemain lain
+async function kirimSemangka(){
+  try{
+    const t=await getToken(),name=me.name&&!badName(me.name)?me.name:'Seseorang';
+    await api(DB+'/events/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,at:{'.sv':'timestamp'}})});
+  }catch(e){}
+}
+let kabarTerakhir=null;
+async function cekKabar(){
+  if(document.hidden){return}
+  const d=await api(DB+'/events.json?orderBy="at"&limitToLast=5');
+  const list=Object.entries(d||{}).sort((a,b)=>a[1].at-b[1].at);
+  const batas=kabarTerakhir;
+  kabarTerakhir=list.length?Math.max(batas||0,list[list.length-1][1].at):batas||0;
+  if(batas===null)return;
+  const baru=list.filter(([id,v])=>id!==me.uid&&v.at>batas).pop();
+  if(baru)toast('🍉 '+clean(baru[1].name)+' Berhasil membelah semangka!',true);
+}
 async function sendScore(){
   if(sending||!me.name||badName(me.name)||!best||(me.sent===best&&me.sentName===me.name))return;
   sending=true;
   try{
-    const t=await token(),name=me.name,score=best;
+    const t=await getToken(),name=me.name,score=best;
     await api(DB+'/scores/'+me.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name,score,at:{'.sv':'timestamp'}})});
     me.sent=score;me.sentName=name;saveMe();
   }finally{sending=false}
@@ -577,7 +598,7 @@ function merge(a,b){
   cheer(l,l===FRUIT.length);
   if(l===FRUIT.length){
     // dua buah level terakhir: hilang + skor jumbo
-    gain=10000;flash=.6;pesta=1;letus=0;
+    gain=10000;flash=.6;pesta=1;letus=0;kirimSemangka();
     for(let i=0;i<60;i++){
       const s=Math.random()*6.283,v=80+Math.random()*320;
       sparks.push({x,y,vx:Math.cos(s)*v,vy:Math.sin(s)*v,t:.6+Math.random()*.8,c:COLOR[i%10]});
@@ -793,7 +814,7 @@ $('lain').onclick=()=>{
 document.querySelectorAll('.tutup').forEach(b=>b.onclick=()=>b.closest('.layar').style.display='none');
 if(tema!=='buah')pakaiTema();
 
-const PELUANG_EMAS=.05;
+const PELUANG_EMAS=.015;
 // apel emas: cahaya berdenyut dan bintang berkelap-kelip
 function apelEmas(x,y,r){
   const t=performance.now()/1000;
@@ -927,6 +948,8 @@ $('sNew').onclick=()=>{
 requestAnimationFrame(loop);
 const refreshTop=()=>{if(!document.hidden)loadTop().catch(()=>{})};
 refreshTop();setInterval(refreshTop,30000);
+const cek=()=>cekKabar().catch(()=>{});
+cek();setInterval(cek,10000);
 // kirim rekor baru secara berkala
 setInterval(()=>sendScore().catch(()=>{}),10000);
 </script>
