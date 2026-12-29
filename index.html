@@ -11,6 +11,12 @@
   #panel{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
   #panel>div{background:#fff;color:#134e4a;border-radius:18px;padding:20px;width:min(280px,80vw)}
   #panel h2{margin:0 0 8px;text-align:center}
+  #panel h3{margin:6px 0 0;font-size:14px;border-bottom:2px solid #99f6e4;padding-bottom:4px}
+  #panel>div{max-height:88vh;overflow:auto}
+  #home{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(#0e7490,#0f766e);color:#fff;text-align:center;z-index:3}
+  #home h1{margin:0;font-size:42px;color:#fde047;text-shadow:0 4px 0 #134e4a}
+  #home p{margin:0;font-size:18px;font-weight:700}
+  #play{border:0;border-radius:40px;padding:16px 64px;font-size:26px;font-weight:800;background:#fde047;color:#134e4a;box-shadow:0 6px 0 #a16207}
   #panel label{display:flex;justify-content:space-between;align-items:center;padding:10px 0;font-weight:600}
   #panel input[type=checkbox]{width:24px;height:24px;accent-color:#0f766e}
   #panel input[type=range]{width:140px;accent-color:#0f766e}
@@ -25,7 +31,7 @@
   #rank li.me{background:#ccfbf1;font-weight:700}
   #rank input{box-sizing:border-box;width:100%;font-size:16px;padding:10px;border:2px solid #99f6e4;border-radius:10px}
   #rank button{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:15px;font-weight:700}
-  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:86vw;background:#fde047;color:#134e4a;font-weight:700;padding:10px 16px;border-radius:12px;text-align:center;pointer-events:none;display:none;z-index:2}
+  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:86vw;background:#fde047;color:#134e4a;font-weight:700;padding:10px 16px;border-radius:12px;text-align:center;pointer-events:none;display:none;z-index:4}
   #toast.pesta{animation:pop .6s cubic-bezier(.2,1.8,.4,1)}
   @keyframes pop{from{transform:translateX(-50%) scale(.2) rotate(-12deg)}to{transform:translateX(-50%) scale(1)}}
   #toast i{position:absolute;left:50%;top:50%;font-style:normal;animation:terbang 1.4s ease-out forwards}
@@ -44,14 +50,22 @@
   <ol id="rList"></ol>
   <button id="rClose">Kembali bermain</button>
 </div></div>
+<div id="home">
+  <div style="font-size:44px">🍒🍓🍇🍊🍉</div>
+  <h1>Luncur Buah</h1>
+  <p>🪙 <span id="wallet">0</span> koin</p>
+  <button id="play">▶ Play</button>
+</div>
 <div id="panel"><div>
   <h2>Pengaturan Suara</h2>
   <label>Semua suara <input type="checkbox" id="sOn"></label>
+  <label>Volume <input type="range" id="sVol" min="0" max="100"></label>
+  <h3>🎵 BGM</h3>
   <label>Musik santai <input type="checkbox" id="sMusic"></label>
-  <label>Denting kaca <input type="checkbox" id="sClink"></label>
+  <h3>🔔 SFX</h3>
+  <label>Kaca (denting &amp; pecah) <input type="checkbox" id="sClink"></label>
   <label>Desir angin <input type="checkbox" id="sSlide"></label>
   <label>Nada gabung <input type="checkbox" id="sCheer"></label>
-  <label>Volume <input type="range" id="sVol" min="0" max="100"></label>
   <button id="sTest">Tes suara</button>
   <button id="sNew">Mulai dari awal</button>
   <button id="sClose">Kembali bermain</button>
@@ -117,7 +131,7 @@ function clink(power,level){
 }
 // pecah kaca: desis tajam lalu serpihan berdenting
 function shatter(){
-  if(!ac||!snd.on||!snd.vol)return;
+  if(!ac||!snd.on||!snd.clink||!snd.vol)return;
   try{
     const n=Math.floor(ac.sampleRate*.35),buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
     for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
@@ -149,6 +163,10 @@ $('sVol').value=snd.vol;
 $('sVol').oninput=e=>{snd.vol=+e.target.value;store()};
 $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
 $('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
+let wallet=0;
+try{wallet=+localStorage.getItem('luncurKoin')||0}catch(e){}
+function openHome(){paused=true;aiming=false;bombMode=false;$('wallet').textContent=wallet.toLocaleString('id-ID');$('home').style.display='flex'}
+$('play').onclick=()=>{unlock();if(over)reset();paused=false;$('home').style.display='none'};
 function openSettings(){paused=true;aiming=false;$('panel').style.display='flex'}
 
 // musik santai buatan sendiri (tanpa berkas audio): akor lembut, bas, dan melodi marimba
@@ -389,6 +407,7 @@ cv.addEventListener('pointerdown',e=>{
   const p=point(e);
   if(Math.hypot(p.x-358,p.y-672)<30){openSettings();return}
   if(Math.hypot(p.x-358,p.y-618)<28){openRank();return}
+  if(Math.hypot(p.x-42,p.y-610)<28){saveGame();openHome();return}
   if(over){reset();return}
   if(Math.hypot(p.x-42,p.y-672)<30){bombMode=!bombMode&&bombs>0;return}
   if(bombMode){
@@ -424,7 +443,7 @@ function merge(a,b){
   const l=a.l+1,x=(a.x+b.x)/2,y=(a.y+b.y)/2;
   a.dead=b.dead=true;
   let gain=(l+1)*(l+1)*5;
-  const chain=1+Math.max(a.fresh>0?a.chain:0,b.fresh>0?b.chain:0);
+  const chain=slid?(slider.fresh>0?slider.chain:0)+1:0;
   cheer(l,l===FRUIT.length);
   if(l===FRUIT.length){
     // dua buah level terakhir: hilang + skor jumbo
@@ -436,10 +455,11 @@ function merge(a,b){
   }
   pops.push(l===FRUIT.length?{x,y,t:2.5,s:'JACKPOT! +'+gain}:chain===2||chain===3?{x,y,t:1.3,combo:chain,s:chain===2?'DOUBLE!':'WOW TRIPLE'}:{x,y,t:1,s:'+'+gain});
   // buah hasil gabungan selalu tetap di papan, termasuk saat memenuhi pesanan
-  if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1,chain,fresh:1.2});
+  if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1,chain,fresh:1.5});
   for(let i=0;i<14;i++)burst(x,y,COLOR[l%10],i);
   if(slid)slider=items.length>count?items[items.length-1]:null;
   score+=gain;
+  wallet+=gain;try{localStorage.setItem('luncurKoin',wallet)}catch(e){}
   if(score>best){best=score;save(best)}
 }
 
@@ -620,6 +640,7 @@ function draw(){
   g.globalAlpha=flash*.7;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.globalAlpha=1;
   pops.forEach(p=>p.combo?komboArt(p):text(p.s,Math.max(90,Math.min(310,p.x)),p.y,18,'#c2410c'));
 
+  box(20,588,44,44,22,'#0f766e');text('🏠',42,611,22,'#fff');
   box(336,650,44,44,22,'#0f766e');g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(358,672,8,0,7);g.stroke();
   for(let i=0;i<8;i++){const t=i*Math.PI/4;g.beginPath();g.moveTo(358+Math.cos(t)*9,672+Math.sin(t)*9);g.lineTo(358+Math.cos(t)*14,672+Math.sin(t)*14);g.stroke()}
   box(336,596,44,44,22,'#0f766e');text('🏆',358,619,22,'#fff');
@@ -657,7 +678,7 @@ function loadGame(){
     bombs=d.bombs??1;bombAt=d.bombAt??(Math.floor(score/1000)+1)*1000;
   }catch(e){}
 }
-reset();loadGame();
+reset();loadGame();openHome();
 setInterval(saveGame,1000);
 addEventListener('pagehide',saveGame);
 addEventListener('visibilitychange',saveGame);
