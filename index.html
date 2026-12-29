@@ -17,6 +17,11 @@
   #home h1{margin:0;font-size:42px;color:#fde047;text-shadow:0 4px 0 #134e4a}
   #home p{margin:0;font-size:18px;font-weight:700}
   .menu{border:0;border-radius:30px;padding:12px 0;width:220px;font-size:17px;font-weight:800;background:#fff;color:#134e4a}
+  .tab{display:flex;gap:6px}
+  .layar .tab button{font-size:13px;padding:9px 0;background:#99f6e4;color:#134e4a}
+  .layar .tab button.aktif{background:#0f766e;color:#fff}
+  #misiList p{text-align:left;font-size:14px;background:#f0fdfa;border-radius:10px;padding:9px;margin:8px 0 0}
+  #misiList progress{display:block;width:100%;accent-color:#0f766e}
   .layar{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:3}
   .layar>div{background:#fff;color:#134e4a;border-radius:18px;padding:18px;width:min(300px,84vw);max-height:88vh;overflow:auto;text-align:center}
   .layar button,.layar a{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:15px;font-weight:700;text-decoration:none}
@@ -61,7 +66,7 @@
   <p>🪙 <span id="wallet">0</span> koin</p>
   <button id="play">▶ Play</button>
   <button class="menu" id="toko">🛒 Toko</button>
-  <button class="menu" id="bukaMisi">📅 Misi harian</button>
+  <button class="menu" id="bukaMisi">📅 Misi</button>
   <button class="menu" id="lain">🎮 Game lainnya</button>
 </div>
 <div class="layar" id="shop"><div>
@@ -85,18 +90,17 @@
   <button id="goHome">🏠 Home</button>
 </div></div>
 <div class="layar" id="misi"><div>
-  <h2>📅 Misi harian</h2>
+  <h2>📅 Misi</h2>
+  <div class="tab"><button data-k="harian">Harian</button><button data-k="mingguan">Mingguan</button><button data-k="bulanan">Bulanan</button></div>
   <div id="misiList"></div>
   <button class="tutup">Kembali</button>
 </div></div>
 <div id="panel"><div>
-  <h2>Pengaturan Suara</h2>
+  <h2>⚙️ Pengaturan</h2>
   <label>Semua suara <input type="checkbox" id="sOn"></label>
   <label>Volume <input type="range" id="sVol" min="0" max="100"></label>
-  <h3>🎵 BGM</h3>
-  <label>Musik santai <input type="checkbox" id="sMusic"></label>
-  <h3>🔔 SFX</h3>
-  <label>Efek suara <input type="checkbox" id="sSfx"></label>
+  <label>🎵 BGM <input type="checkbox" id="sMusic"></label>
+  <label>🔔 SFX <input type="checkbox" id="sSfx"></label>
   <button id="sTest">Tes suara</button>
   <button id="sHome">🏠 Home</button>
   <button id="sNew">Mulai dari awal</button>
@@ -213,38 +217,54 @@ function tampilSelesai(){
 function mulaiLagi(){$('gameover').style.display='none';reset();saveGame()}
 $('goMain').onclick=mulaiLagi;
 $('goHome').onclick=()=>{mulaiLagi();openHome()};
-// misi harian: berganti (diulang dari nol) tiap tanggal baru
-const MISI=[
-  {id:'gabung',nama:'Gabungkan 50 buah',target:50,hadiah:500},
-  {id:'double',nama:'Buat 3 DOUBLE',target:3,hadiah:700},
-  {id:'skor',nama:'Raih 2.000 poin sekali main',target:2000,hadiah:1000}];
-let harian;
+// misi: tiap kategori diulang dari nol saat harinya, minggunya (Senin), atau bulannya berganti
+const M=(id,nama,target,hadiah)=>({id,nama,target,hadiah});
+const MISI={
+  harian:[M('gabung','Gabungkan 50 buah',50,500),M('double','Buat 3 DOUBLE',3,700),M('skor','Raih 2.000 poin sekali main',2000,1000)],
+  mingguan:[M('gabung','Gabungkan 300 buah',300,2500),M('triple','Buat 3 WOW TRIPLE',3,3000),M('skor','Raih 5.000 poin sekali main',5000,3500)],
+  bulanan:[M('gabung','Gabungkan 1.500 buah',1500,8000),M('double','Buat 60 DOUBLE',60,7000),M('semangka','Buat 3 semangka 🍉',3,10000)]};
+let catatan,tabMisi='harian',misiDariGame=false;
 function muatMisi(){
-  const hari=new Date().toDateString();
-  if(!harian){try{harian=JSON.parse(localStorage.getItem('luncurMisi'))}catch(e){}}
-  if(!harian||harian.hari!==hari)harian={hari,n:{}};
+  const d=new Date(),senin=new Date(d);senin.setDate(d.getDate()-(d.getDay()+6)%7);
+  const kunci={harian:d.toDateString(),mingguan:senin.toDateString(),bulanan:d.getFullYear()+'-'+d.getMonth()};
+  if(!catatan){
+    try{catatan=JSON.parse(localStorage.getItem('luncurMisi'))}catch(e){}
+    catatan=catatan||{};
+    if(catatan.hari)catatan={harian:{k:catatan.hari,n:catatan.n}};
+  }
+  for(const c in kunci)if(!catatan[c]||catatan[c].k!==kunci[c])catatan[c]={k:kunci[c],n:{}};
 }
 function misi(id,nilai,langsung){
   muatMisi();
-  const m=MISI.find(m=>m.id===id),lama=harian.n[id]||0;
-  if(lama>=m.target)return;
-  harian.n[id]=Math.min(m.target,langsung?Math.max(lama,nilai):lama+nilai);
-  if(harian.n[id]>=m.target){
+  for(const c in MISI)for(const m of MISI[c]){
+    const n=catatan[c].n,lama=n[m.id]||0;
+    if(m.id!==id||lama>=m.target)continue;
+    n[id]=Math.min(m.target,langsung?Math.max(lama,nilai):lama+nilai);
+    if(n[id]<m.target)continue;
     wallet+=m.hadiah;
     try{localStorage.setItem('luncurKoin',wallet)}catch(e){}
     toast('📅 Misi selesai: '+m.nama+' (+'+m.hadiah+' koin)');
   }
-  try{localStorage.setItem('luncurMisi',JSON.stringify(harian))}catch(e){}
+  try{localStorage.setItem('luncurMisi',JSON.stringify(catatan))}catch(e){}
 }
-$('bukaMisi').onclick=()=>{
+function isiMisi(){
   muatMisi();$('misiList').textContent='';
-  for(const m of MISI){
-    const p=document.createElement('p'),n=harian.n[m.id]||0;
+  document.querySelectorAll('.tab button').forEach(b=>b.className=b.dataset.k===tabMisi?'aktif':'');
+  for(const m of MISI[tabMisi]){
+    const p=document.createElement('p'),n=catatan[tabMisi].n[m.id]||0,bar=document.createElement('progress');
     p.textContent=(n>=m.target?'✅ ':'⬜ ')+m.nama+' ('+n+'/'+m.target+') · 🪙 '+m.hadiah;
+    bar.max=m.target;bar.value=n;p.appendChild(bar);
     $('misiList').appendChild(p);
   }
-  $('misi').style.display='flex';
-};
+}
+function openMisi(dariGame){
+  misiDariGame=dariGame;
+  if(dariGame){paused=true;aiming=false}
+  isiMisi();$('misi').style.display='flex';
+}
+document.querySelectorAll('.tab button').forEach(b=>b.onclick=()=>{tabMisi=b.dataset.k;isiMisi()});
+$('bukaMisi').onclick=()=>openMisi(false);
+$('misi').querySelector('.tutup').addEventListener('click',()=>{$('misi').style.display='none';if(misiDariGame)paused=false});
 function openSettings(){paused=true;aiming=false;$('panel').style.display='flex'}
 
 // musik santai buatan sendiri (tanpa berkas audio): akor lembut, bas, dan melodi marimba
@@ -486,6 +506,7 @@ cv.addEventListener('pointerdown',e=>{
   if(Math.hypot(p.x-358,p.y-672)<30){openSettings();return}
   if(Math.hypot(p.x-358,p.y-618)<28){openRank();return}
   if(over)return;
+  if(Math.hypot(p.x-42,p.y-616)<26){openMisi(true);return}
   if(Math.hypot(p.x-42,p.y-672)<30){bombMode=!bombMode&&stok>0;if(!stok)pops.push({x:200,y:160,t:1.5,s:'Beli bom di 🛒 Toko'});return}
   if(bombMode){
     const a=items.find(a=>Math.hypot(p.x-a.x,p.y-a.y)<RAD[a.l]+6);
@@ -493,7 +514,7 @@ cv.addEventListener('pointerdown',e=>{
     if(a){
       a.dead=true;items=items.filter(b=>b!==a);stok--;simpanToko();danger=0;
       for(let i=0;i<14;i++)burst(a.x,a.y,i%2?'#f97316':'#facc15',i);
-      tone(180,.3,.35,0,'triangle',40);shatter();saveGame();
+      shatter();saveGame();
     }
     bombMode=false;return;
   }
@@ -536,7 +557,7 @@ function merge(a,b){
   for(let i=0;i<14;i++)burst(x,y,COLOR[l%10],i);
   if(slid)slider=items.length>count?items[items.length-1]:null;
   score+=gain;
-  misi('gabung',1);if(chain===2)misi('double',1);misi('skor',score,true);
+  misi('gabung',1);if(chain===2)misi('double',1);misi('skor',score,true);if(chain===3)misi('triple',1);if(l===FRUIT.length-1)misi('semangka',1);
   wallet+=gain;try{localStorage.setItem('luncurKoin',wallet)}catch(e){}
   if(score>best){best=score;save(best)}
 }
@@ -812,6 +833,7 @@ function draw(){
   g.globalAlpha=flash*.7;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.globalAlpha=1;
   pops.forEach(p=>p.king?rajaBuah(p):p.combo?komboArt(p):text(p.s,Math.max(90,Math.min(310,p.x)),p.y,18,'#c2410c'));
 
+  box(20,592,44,44,22,'#0f766e');text('📅',42,615,22,'#fff');
   box(336,650,44,44,22,'#0f766e');g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(358,672,8,0,7);g.stroke();
   for(let i=0;i<8;i++){const t=i*Math.PI/4;g.beginPath();g.moveTo(358+Math.cos(t)*9,672+Math.sin(t)*9);g.lineTo(358+Math.cos(t)*14,672+Math.sin(t)*14);g.stroke()}
   box(336,596,44,44,22,'#0f766e');text('🏆',358,619,22,'#fff');
