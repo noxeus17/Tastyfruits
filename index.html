@@ -95,6 +95,11 @@
   <div id="misiList"></div>
   <button class="tutup">Kembali</button>
 </div></div>
+<div class="layar" id="riwayat" style="z-index:4"><div>
+  <h2>📊 Skor saya</h2>
+  <div id="riwayatList"></div>
+  <button class="tutup">Kembali</button>
+</div></div>
 <div id="panel"><div>
   <h2>⚙️ Pengaturan</h2>
   <label>Semua suara <input type="checkbox" id="sOn"></label>
@@ -102,6 +107,7 @@
   <label>🎵 BGM <input type="checkbox" id="sMusic"></label>
   <label>🔔 SFX <input type="checkbox" id="sSfx"></label>
   <button id="sTest">Tes suara</button>
+  <button id="sRiwayat">📊 Skor saya</button>
   <button id="sHome">🏠 Home</button>
   <button id="sNew">Mulai dari awal</button>
   <button id="sClose">Kembali bermain</button>
@@ -132,7 +138,7 @@ const rand=()=>{const r=Math.random();return r<.5?0:r<.83?1:2};
 let bombs=0,bombAt=1000,bombMode=false,tick=0;
 function reset(){
   bombs=0;bombMode=false;tick=0;
-  items=[];slider=null;pops=[];sparks=[];flash=0;pesta=0;score=0;cur=rand();next=rand();
+  items=[];slider=null;pops=[];sparks=[];flash=0;pesta=0;rekorBaru=false;curEmas=false;nextEmas=false;score=0;cur=rand();next=rand();
   aim=0;aiming=false;cool=0;over=false;danger=0;
 }
 
@@ -208,7 +214,30 @@ function openHome(){paused=true;aiming=false;bombMode=false;$('wallet').textCont
 $('play').onclick=()=>{unlock();if(over)reset();paused=false;$('home').style.display='none'};
 $('sHome').onclick=()=>{saveGame();$('panel').style.display='none';openHome()};
 // layar akhir: tombol aktif setelah 1 detik agar tidak tersentuh tanpa sengaja
+let rekorBaru=false,curEmas=false,nextEmas=false;
+function riwayat(){
+  try{const d=JSON.parse(localStorage.getItem('luncurRiwayat'));if(d)return d}catch(e){}
+  return{top:[],akhir:[]};
+}
+function catatSkor(n){
+  if(!n)return;
+  const d=riwayat();
+  d.akhir=[n,...d.akhir].slice(0,3);d.top=[...d.top,n].sort((a,b)=>b-a).slice(0,3);
+  try{localStorage.setItem('luncurRiwayat',JSON.stringify(d))}catch(e){}
+}
+function isiRiwayat(){
+  const d=riwayat(),el=$('riwayatList');el.textContent='';
+  for(const[judul,list]of[['🏅 3 terbaik',d.top],['🕘 3 terakhir',d.akhir]]){
+    const h=document.createElement('h3');h.textContent=judul;el.appendChild(h);
+    (list.length?list:[null]).forEach((n,i)=>{
+      const p=document.createElement('p');
+      p.textContent=n===null?'Belum ada. Selesaikan satu permainan dulu.':(i+1)+'. 🪙 '+n.toLocaleString('id-ID');
+      el.appendChild(p);
+    });
+  }
+}
 function tampilSelesai(){
+  catatSkor(score);
   $('goSkor').textContent=$('goKoin').textContent=score.toLocaleString('id-ID');
   $('goMain').disabled=$('goHome').disabled=true;
   $('gameover').style.display='flex';
@@ -529,7 +558,7 @@ cv.addEventListener('pointerup',e=>{
   setAim(e);
   const sp=950;
   items.push({x:SX,y:SY,vx:Math.sin(aim)*sp,vy:-Math.cos(aim)*sp,l:cur,age:0,in:false});
-  cur=next;next=rand();cool=.55;slider=items[items.length-1];tone(392,.05,.25,0,'sine',784);tone(1175,.025,.35,.06);
+  slider=items[items.length-1];slider.gold=curEmas;cur=next;curEmas=nextEmas;next=rand();nextEmas=Math.random()<PELUANG_EMAS;if(nextEmas)next=2;cool=.55;tone(392,.05,.25,0,'sine',784);tone(1175,.025,.35,.06);
 });
 
 function burst(x,y,c,i){
@@ -559,7 +588,7 @@ function merge(a,b){
   score+=gain;
   misi('gabung',1);if(chain===2)misi('double',1);misi('skor',score,true);if(chain===3)misi('triple',1);if(l===FRUIT.length-1)misi('semangka',1);
   wallet+=gain;try{localStorage.setItem('luncurKoin',wallet)}catch(e){}
-  if(score>best){best=score;save(best)}
+  if(score>best){best=score;save(best);rekorBaru=true}
 }
 
 function step(dt){
@@ -582,6 +611,8 @@ function step(dt){
     let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
     const min=RAD[a.l]+RAD[b.l];
     if(d>=min)continue;
+    // apel emas menyatu dengan buah apa pun yang pertama disentuhnya
+    if(a.gold||b.gold){const emas=a.gold?a:b;emas.l=(a.gold?b:a).l;merge(a,b);continue}
     if(a.l===b.l){merge(a,b);continue}
     if(!d){dx=0;dy=1;d=1}
     const nx=dx/d,ny=dy/d,ma=RAD[a.l]**2,mb=RAD[b.l]**2,o=min-d;
@@ -643,7 +674,7 @@ function update(dt){
     over=true;tampilSelesai();tone(330,.15,.8,0,'triangle',80);
     sendScore().then(loadTop).catch(()=>{});
     // rekor pribadi dan belum punya nama: minta nama
-    if(!me.name&&score>0&&score>=best)setTimeout(()=>{if(over&&!paused)openRank()},900);
+    if(rekorBaru)setTimeout(()=>{if(over){openRank();toast('🎉 Rekor baru: '+score.toLocaleString('id-ID')+'! Simpan namamu.',true)}},900);
   }
   pops.forEach(p=>{p.t-=dt;p.y-=30*dt});
   pops=pops.filter(p=>p.t>0);
@@ -759,6 +790,21 @@ $('lain').onclick=()=>{
 document.querySelectorAll('.tutup').forEach(b=>b.onclick=()=>b.closest('.layar').style.display='none');
 if(tema!=='buah')pakaiTema();
 
+const PELUANG_EMAS=.05;
+// apel emas: cahaya berdenyut dan bintang berkelap-kelip
+function apelEmas(x,y,r){
+  const t=performance.now()/1000;
+  disc(x,y,r*1.6,radial(x,y,r*.6,x,y,r*1.6,[[0,'rgba(253,224,71,'+(.6+.3*Math.sin(t*5))+')'],[1,'rgba(253,224,71,0)']]));
+  disc(x,y,r,radial(x-r*.35,y-r*.4,r*.1,x,y,r,[[0,'#fffbe0'],[.45,'#fcd34d'],[1,'#b45309']]));
+  g.strokeStyle='#78350f';g.lineWidth=Math.max(2,r*.1);
+  g.beginPath();g.moveTo(x,y-r*.45);g.quadraticCurveTo(x,y-r*.8,x+r*.15,y-r*.95);g.stroke();
+  disc(x+r*.33,y-r*.75,r*.17,'#65a30d');
+  text('★',x,y+r*.1,r*.8,'#fff7ae');
+  for(let i=0;i<4;i++){
+    const a=t*1.5+i*1.571,k=Math.abs(Math.sin(t*6+i*2));
+    g.globalAlpha=k;text('✦',x+Math.cos(a)*r*1.25,y+Math.sin(a)*r*1.25,6+8*k,'#fff');g.globalAlpha=1;
+  }
+}
 function fruit(l,x,y,r=RAD[l]){
   const c=BALL[l],m=IMG[l];
   // bayangan di permukaan
@@ -796,8 +842,8 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,6,278,58,14,'#fff');text('SKOR',63,17,11);text(score,72,35,22);coin(72-g.measureText(score).width/2-11,35);text('Terbaik '+best,63,53,10);drawTop();
-  box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);fruit(next,366,35,Math.min(RAD[next],23));
+  box(8,6,278,58,14,'#fff');text(score,72,36,24);coin(72-g.measureText(score).width/2-12,36);drawTop();
+  box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);(nextEmas?apelEmas(366,35,21):fruit(next,366,35,Math.min(RAD[next],23)));
   // petunjuk urutan gabungan, dari terkecil ke terbesar
   box(8,68,384,34,14,'#fff');
   FRUIT.forEach((_,i)=>{
@@ -807,7 +853,7 @@ function draw(){
   });
 
   items.forEach(a=>{
-    fruit(a.l,a.x,a.y,RAD[a.l]*(1+.3*Math.sin((a.pop||0)*Math.PI)));
+    if(a.gold)apelEmas(a.x,a.y,RAD[a.l]);else fruit(a.l,a.x,a.y,RAD[a.l]*(1+.3*Math.sin((a.pop||0)*Math.PI)));
     const warn=danger>0&&a.age>1.2&&a.y+RAD[a.l]>LINE;
     if(warn||(bombMode&&a.l<3)){
       g.strokeStyle=warn?'#ef4444':'#f97316';g.lineWidth=3;
@@ -826,7 +872,7 @@ function draw(){
     }
     g.globalAlpha=1;
   }
-  if(!over){g.globalAlpha=cool>0?.35:1;fruit(cur,SX,SY);g.globalAlpha=1}
+  if(!over){g.globalAlpha=cool>0?.35:1;curEmas?apelEmas(SX,SY,RAD[cur]):fruit(cur,SX,SY);g.globalAlpha=1}
   text(bombMode?'Ketuk bola yang mau dibom':'Geser kiri / kanan, lalu lepaskan',200,697,13,'#0f766e');
   if(pesta>0){g.globalAlpha=.55;g.fillStyle='#0b1026';g.fillRect(0,0,W,H);g.globalAlpha=1}
   sparks.forEach(p=>{g.globalAlpha=Math.min(1,p.t);g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.r||6,0,7);g.fill()});
@@ -854,7 +900,7 @@ function loop(t){
 function saveGame(){
   try{
     if(over)localStorage.removeItem('luncurGame');
-    else localStorage.setItem('luncurGame',JSON.stringify({items,score,cur,next,bombs,bombAt}));
+    else localStorage.setItem('luncurGame',JSON.stringify({items,score,cur,next,bombs,bombAt,curEmas,nextEmas,rekorBaru}));
   }catch(e){}
 }
 function loadGame(){
@@ -862,15 +908,18 @@ function loadGame(){
     const d=JSON.parse(localStorage.getItem('luncurGame'));
     if(!d||!Array.isArray(d.items))return;
     ({items,score,cur,next}=d);
+    curEmas=!!d.curEmas;nextEmas=!!d.nextEmas;rekorBaru=!!d.rekorBaru;
   }catch(e){}
 }
 reset();loadGame();openHome();
+$('sRiwayat').onclick=()=>{isiRiwayat();$('riwayat').style.display='flex'};
 setInterval(saveGame,1000);
 addEventListener('pagehide',saveGame);
 addEventListener('visibilitychange',saveGame);
 $('sNew').onclick=()=>{
   if(!confirm('Mulai dari awal? Skor dan bola sekarang akan dihapus.'))return;
-  reset();saveGame();$('sClose').onclick();
+  if(!over)catatSkor(score);
+  $('gameover').style.display='none';reset();saveGame();$('sClose').onclick();
 };
 requestAnimationFrame(loop);
 const refreshTop=()=>{if(!document.hidden)loadTop().catch(()=>{})};
