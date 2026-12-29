@@ -26,6 +26,10 @@
   #rank input{box-sizing:border-box;width:100%;font-size:16px;padding:10px;border:2px solid #99f6e4;border-radius:10px}
   #rank button{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:15px;font-weight:700}
   #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:86vw;background:#fde047;color:#134e4a;font-weight:700;padding:10px 16px;border-radius:12px;text-align:center;pointer-events:none;display:none;z-index:2}
+  #toast.pesta{animation:pop .6s cubic-bezier(.2,1.8,.4,1)}
+  @keyframes pop{from{transform:translateX(-50%) scale(.2) rotate(-12deg)}to{transform:translateX(-50%) scale(1)}}
+  #toast i{position:absolute;left:50%;top:50%;font-style:normal;animation:terbang 1.4s ease-out forwards}
+  @keyframes terbang{to{transform:translate(var(--x),var(--y)) rotate(360deg);opacity:0}}
   #rMsg{text-align:center;font-size:13px;margin:6px 0}
 </style>
 </head>
@@ -110,6 +114,18 @@ function clink(power,level){
   lastClink=ac.currentTime;
   const vol=Math.min(.16,power/3500),f=(2300-level*150)*(.94+Math.random()*.12);
   tone(f,vol,.22);tone(f*2.32,vol*.5,.12);tone(f*3.85,vol*.25,.07);
+}
+// pecah kaca: desis tajam lalu serpihan berdenting
+function shatter(){
+  if(!ac||!snd.on||!snd.vol)return;
+  try{
+    const n=Math.floor(ac.sampleRate*.35),buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+    const src=ac.createBufferSource(),hp=ac.createBiquadFilter(),v=ac.createGain();
+    src.buffer=buf;hp.type='highpass';hp.frequency.value=2500;v.gain.value=.5*snd.vol/80;
+    src.connect(hp);hp.connect(v);v.connect(ac.destination);src.start();
+    for(let i=0;i<12;i++)tone(2000+Math.random()*4500,.06,.08+Math.random()*.18,Math.random()*.25);
+  }catch(e){}
 }
 // nada gembira: arpeggio naik, makin tinggi kalau kombo
 function cheer(level,bonus){
@@ -254,8 +270,19 @@ async function sendScore(){
   }finally{sending=false}
 }
 let lead=[],toastTimer;
-function toast(msg){
-  $('toast').textContent=msg;$('toast').style.display='block';
+function toast(msg,party){
+  const el=$('toast');el.textContent=msg;el.style.display='block';
+  el.className='';
+  if(party){
+    void el.offsetWidth;el.className='pesta';
+    for(let i=0;i<18;i++){
+      const c=document.createElement('i'),a=i/18*6.28;
+      c.textContent=['🎉','🍉','🍊','⭐','🍓','✨'][i%6];
+      c.style.setProperty('--x',Math.cos(a)*(90+i%3*30)+'px');
+      c.style.setProperty('--y',Math.sin(a)*(90+i%3*30)+'px');
+      el.appendChild(c);
+    }
+  }
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',5000);
 }
 // umumkan hanya kalau juara 1 berbeda dari yang terakhir dilihat di perangkat ini
@@ -267,10 +294,33 @@ function checkChampion(){
   try{localStorage.setItem('luncurJuara',id)}catch(e){return}
   if(old)toast('👑 Juara 1 baru: '+clean(v.name)+' ('+v.score.toLocaleString('id-ID')+')');
 }
+const CANDA=[
+  '🚀 {a} ngebut melewati {b}! Awas, jangan kasih kendor!',
+  '😎 Permisi, {b}… {a} numpang lewat!',
+  '🍉 {b} disalip {a}! Semangka pun ikut kaget.',
+  '🔥 {a} lagi panas! {b}, saatnya balas dendam!'];
+let sudahMuat=false;
+// bandingkan papan lama dan baru: siapa naik dan menyalip siapa
+function checkOvertake(old){
+  const lama=new Map(old.map(([id,v])=>[id,v.score]));
+  for(let i=0;i<lead.length;i++){
+    const[id,v]=lead[i],before=lama.has(id)?lama.get(id):-1;
+    if(v.score<=before)continue;
+    const korban=lead.slice(i+1).find(([k,w])=>lama.has(k)&&lama.get(k)>=before&&w.score<v.score);
+    if(!korban)continue;
+    const t=CANDA[Math.floor(Math.random()*CANDA.length)];
+    toast((i?'':'👑 JUARA 1 BARU! ')+t.replace('{a}',()=>clean(v.name)).replace('{b}',()=>clean(korban[1].name)),true);
+    [523,659,784].forEach((f,n)=>tone(f,.12,.25,n*.11,'triangle',f));
+    return;
+  }
+}
 async function loadTop(){
   const d=await api(DB+'/scores.json?orderBy="score"&limitToLast=10');
+  const old=lead;
   lead=Object.entries(d||{}).sort((a,b)=>b[1].score-a[1].score||a[1].at-b[1].at);
   checkChampion();
+  if(sudahMuat)checkOvertake(old);
+  sudahMuat=true;
 }
 async function showRank(){
   $('rMsg').textContent='Memuat...';
@@ -289,6 +339,11 @@ async function showRank(){
     });
     $('rMsg').textContent=warn||(lead.length?(me.name?'':'Isi nama supaya skormu masuk daftar.'):'Belum ada skor. Jadilah yang pertama!');
   }catch(e){$('rMsg').textContent='Gagal terhubung: '+e.message}
+}
+function coin(x,y){
+  g.fillStyle='#f59e0b';g.beginPath();g.arc(x,y,9,0,7);g.fill();
+  g.fillStyle='#fde047';g.beginPath();g.arc(x,y,6.5,0,7);g.fill();
+  text('$',x,y+1,10,'#a16207');
 }
 // Top 3 di dalam kotak skor
 function drawTop(){
@@ -327,10 +382,11 @@ cv.addEventListener('pointerdown',e=>{
   if(Math.hypot(p.x-42,p.y-672)<30){bombMode=!bombMode&&bombs>0;return}
   if(bombMode){
     const a=items.find(a=>Math.hypot(p.x-a.x,p.y-a.y)<RAD[a.l]+6);
+    if(a&&a.l>2){pops.push({x:200,y:160,t:1.5,s:'Bom hanya untuk 🍒 🍓 🍇'});return}
     if(a){
       a.dead=true;items=items.filter(b=>b!==a);bombs--;danger=0;
       for(let i=0;i<14;i++)burst(a.x,a.y,i%2?'#f97316':'#facc15',i);
-      tone(180,.3,.35,0,'triangle',40);saveGame();
+      tone(180,.3,.35,0,'triangle',40);shatter();saveGame();
     }
     bombMode=false;return;
   }
@@ -357,6 +413,7 @@ function merge(a,b){
   const l=a.l+1,x=(a.x+b.x)/2,y=(a.y+b.y)/2;
   a.dead=b.dead=true;
   let gain=(l+1)*(l+1)*5;
+  const chain=1+Math.max(a.fresh>0?a.chain:0,b.fresh>0?b.chain:0);
   cheer(l,l===FRUIT.length);
   if(l===FRUIT.length){
     // dua buah level terakhir: hilang + skor jumbo
@@ -366,9 +423,9 @@ function merge(a,b){
       sparks.push({x,y,vx:Math.cos(s)*v,vy:Math.sin(s)*v,t:.6+Math.random()*.8,c:COLOR[i%10]});
     }
   }
-  pops.push(l===FRUIT.length?{x,y,t:2.5,s:'JACKPOT! +'+gain}:{x,y,t:1,s:'+'+gain});
+  pops.push(l===FRUIT.length?{x,y,t:2.5,s:'JACKPOT! +'+gain}:{x,y,t:1,s:chain===2?'DOUBLE!':chain===3?'WOW TRIPLE':'+'+gain});
   // buah hasil gabungan selalu tetap di papan, termasuk saat memenuhi pesanan
-  if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1});
+  if(l<FRUIT.length)items.push({x,y,vx:(a.vx+b.vx)*.4,vy:(a.vy+b.vy)*.4,l,age:Math.min(a.age,b.age),in:a.in||b.in,pop:1,chain,fresh:1.2});
   for(let i=0;i<14;i++)burst(x,y,COLOR[l%10],i);
   if(slid)slider=items.length>count?items[items.length-1]:null;
   score+=gain;
@@ -420,7 +477,7 @@ function update(dt){
   for(let i=0;i<6;i++)step(dt/6);
   const bad=items.some(a=>a.age>1.2&&a.y+RAD[a.l]>LINE);
   danger=bad?danger+dt:0;
-  items.forEach(a=>{if(a.pop)a.pop=Math.max(0,a.pop-dt*4)});
+  items.forEach(a=>{if(a.fresh>0)a.fresh-=dt;if(a.pop)a.pop=Math.max(0,a.pop-dt*4)});
   while(score>=bombAt){
     bombs++;bombAt+=1000;
     pops.push({x:200,y:160,t:1.5,s:'+1 Bom 💣'});
@@ -516,7 +573,7 @@ function draw(){
   g.beginPath();g.moveTo(L,LINE);g.lineTo(R,LINE);g.stroke();
   g.setLineDash([]);
 
-  box(8,6,278,58,14,'#fff');text('SKOR',63,17,11);text(score,63,35,22);text('Terbaik '+best,63,53,10);drawTop();
+  box(8,6,278,58,14,'#fff');text('SKOR',63,17,11);text(score,72,35,22);coin(72-g.measureText(score).width/2-11,35);text('Terbaik '+best,63,53,10);drawTop();
   box(296,6,96,58,14,'#fff');text('NEXT',323,35,12);fruit(next,366,35,Math.min(RAD[next],23));
   // petunjuk urutan gabungan, dari terkecil ke terbesar
   box(8,68,384,34,14,'#fff');
@@ -529,7 +586,7 @@ function draw(){
   items.forEach(a=>{
     fruit(a.l,a.x,a.y,RAD[a.l]*(1+.3*Math.sin((a.pop||0)*Math.PI)));
     const warn=danger>0&&a.age>1.2&&a.y+RAD[a.l]>LINE;
-    if(warn||bombMode){
+    if(warn||(bombMode&&a.l<3)){
       g.strokeStyle=warn?'#ef4444':'#f97316';g.lineWidth=3;
       g.beginPath();g.arc(a.x,a.y,RAD[a.l]+4,0,7);g.stroke();
     }
