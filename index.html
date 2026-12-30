@@ -816,7 +816,7 @@ function point(e){
   const b=cv.getBoundingClientRect();
   return{x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height};
 }
-function setAim(e){
+function setAim(e){if(MP)MP.diam=0;
   // geser jari ke kiri/kanan untuk mengubah arah
   const p=point(e);
   aim=Math.max(-1.1,Math.min(1.1,(p.x-SX)/170));
@@ -1161,9 +1161,9 @@ function draw(){
   g.lineTo(R,LINE+12);g.quadraticCurveTo(R,LINE+24,R-13,LINE+24);g.lineTo(L+13,LINE+24);
   g.quadraticCurveTo(L,LINE+24,L,LINE+12);g.lineTo(L,TOP+13);g.quadraticCurveTo(L,TOP,L+13,TOP);g.closePath();
   const boardGlass=g.createLinearGradient(0,TOP,0,LINE+24);
-  boardGlass.addColorStop(0,'rgba(220,250,255,.34)');
-  boardGlass.addColorStop(.55,'rgba(218,248,255,.30)');
-  boardGlass.addColorStop(1,'rgba(210,246,250,.38)');
+  boardGlass.addColorStop(0,'rgba(220,250,255,.55)');
+  boardGlass.addColorStop(.55,'rgba(218,248,255,.50)');
+  boardGlass.addColorStop(1,'rgba(210,246,250,.60)');
   g.fillStyle=boardGlass;g.fill();
   g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.56)';g.stroke();g.restore();
 
@@ -1229,6 +1229,15 @@ function draw(){
   roundPanel(336,596,44,44,22,'rgba(255,255,255,.70)','rgba(220,255,249,.30)','rgba(255,255,255,.75)');text('🏆',358,619,22,'#fff');
   roundPanel(20,650,44,44,22,bombMode?'rgba(255,245,225,.82)':'rgba(255,255,255,.70)',bombMode?'rgba(255,210,165,.48)':'rgba(220,255,249,.30)','rgba(255,255,255,.75)');g.globalAlpha=mode==='mp'?.3:1;text('💣',42,673,22,'#fff');
   roundPanel(50,642,22,22,11,'#ff7979','#d9294c');text(stok,61,653,12,'#fff');g.globalAlpha=1;
+  if(mode==='mp'&&MP){
+    const emas=g.createLinearGradient(0,664,0,712);emas.addColorStop(0,'#fde047');emas.addColorStop(1,'#f97316');
+    g.save();g.shadowColor='rgba(120,53,15,.45)';g.shadowBlur=10+4*Math.sin(performance.now()/300);
+    g.fillStyle=emas;g.beginPath();g.roundRect?g.roundRect(100,664,200,48,18):g.rect(100,664,200,48);g.fill();g.lineWidth=3;g.strokeStyle='#fff';g.stroke();g.restore();
+    text('✨ KODE ROOM ✨',200,676,10,'#7c2d12');text(MP.code.split('').join(' '),200,697,24,'#431407');
+    if(!over&&MP.turn===MP.slot&&MP.diam>=DIAM){
+      text(Math.max(1,Math.ceil((DIAM+HITUNG-MP.diam)/1000)),200,300,90,'#dc2626');text('Cepat lempar!',200,370,22,'#dc2626');
+    }
+  }
   if(danger>0&&!over){g.globalAlpha=.85;text(Math.max(1,Math.ceil(4-danger)),200,LINE-50,70,'#ef4444');g.globalAlpha=1;text('AWAS!',200,LINE-100,22,'#ef4444')}
 }
 
@@ -1284,7 +1293,8 @@ async function mpTulis(path,body){
 }
 const simpanRoom=v=>{try{v?localStorage.setItem('tfRoom',JSON.stringify(v)):localStorage.removeItem('tfRoom')}catch(e){}};
 const bacaRoom=()=>{try{return JSON.parse(localStorage.getItem('tfRoom'))}catch(e){return null}};
-const BATAS=30*60*1000;
+const WAKTU=15*60*1000,DIAM=7000,HITUNG=5000;  // jatah tiap pemain, batas diam, hitung mundur
+const jamTeks=ms=>{const d=Math.max(0,Math.ceil(ms/1000));return Math.floor(d/60)+':'+String(d%60).padStart(2,'0')};
 function umumkan(teks){
   const el=$('giliran');el.textContent=teks;el.className='';void el.offsetWidth;el.className='tampil';
 }
@@ -1294,7 +1304,7 @@ const bola=([x,y,l])=>({x,y,vx:0,vy:0,l,age:2,in:true});
 // dikirim hanya 2x per giliran: saat melempar dan saat bola berhenti
 function mpKirim(tembak,papan){
   const room=MP;
-  const st={seq:++room.seq,turn:room.turn,cur,next,sa:room.s.a,sb:room.s.b,ace:room.ace,win:room.win,over,bom:room.bom||null,habis:room.habis||false,
+  const st={seq:++room.seq,turn:room.turn,cur,next,sa:room.s.a,sb:room.s.b,ace:room.ace,win:room.win,over,bom:room.bom||null,habis:room.habis||false,ja:room.jam.a,jb:room.jam.b,at:Date.now(),
     tembak:tembak||null,items:papan||items.map(a=>[a.x,a.y,a.l])};
   room.bom=null;
   return room.antre=room.antre.then(async()=>{
@@ -1321,7 +1331,7 @@ function mpTerima(st){
 function mpTerapkan(st){
   if(st.ace>MP.ace)toast('🔥 '+MP.nama[lawan(MP.slot)]+' mendapatkan ACE!',true);
   const ganti=st.turn!==MP.turn;
-  Object.assign(MP,{turn:st.turn,ace:st.ace||0,s:{a:st.sa,b:st.sb},win:st.win||'',habis:!!st.habis,sim:null});
+  Object.assign(MP,{turn:st.turn,ace:st.ace||0,s:{a:st.sa,b:st.sb},win:st.win||'',habis:!!st.habis,sim:null,tik:0,diam:0,jam:{a:st.ja??WAKTU,b:st.jb??WAKTU}});
   if(st.bom){for(let i=0;i<14;i++)burst(st.bom[0],st.bom[1],i%2?'#f97316':'#facc15',i);shatter()}
   cur=st.cur;next=st.next;items=(st.items||[]).map(bola);
   if(st.tembak){
@@ -1334,7 +1344,7 @@ function mpSelesai(){
   if(over)return;
   over=true;simpanRoom(null);
   const menang=MP.win===MP.slot;
-  if(MP.habis)return akhir(MP.win==='seri'?'Seri!':menang?'🎉 Kamu menang!':'Lawan menang','Waktu 30 menit habis. Kamu '+MP.s[MP.slot]+' · '+MP.nama[lawan(MP.slot)]+' '+MP.s[lawan(MP.slot)],'🏠 Kembali');
+  if(MP.habis)return akhir(MP.win==='seri'?'Seri!':menang?'🎉 Kamu menang!':'Lawan menang',(menang?'Waktu lawan habis. ':'Waktumu habis. ')+'Skor: kamu '+MP.s[MP.slot]+' · '+MP.nama[lawan(MP.slot)]+' '+MP.s[lawan(MP.slot)],'🏠 Kembali');
   akhir(menang?'🎉 Kamu menang!':'Lawan menang',(menang?'':MP.nama[lawan(MP.slot)]+' menang. ')+(items.some(a=>a.y+RAD[a.l]>LINE)?'Papan penuh.':'Dua semangka berhasil digabung!'),'🏠 Kembali');
 }
 function mpUpdate(dt){
@@ -1343,13 +1353,23 @@ function mpUpdate(dt){
   pops.forEach(p=>{p.t-=dt;p.y-=30*dt});pops=pops.filter(p=>p.t>0);
   items.forEach(a=>{if(a.pop)a.pop=Math.max(0,a.pop-dt*4)});
   if(!MP||over)return;
-  const m=MP.sim,lewat=MP.mulai?Date.now()-MP.mulai-BATAS:-1;
-  // pemegang giliran yang memutuskan; kalau dia menghilang, putuskan sendiri setelah 1 menit
-  if(lewat>=0&&!MP.shot&&!MP.antri.length&&(!m||m.selesai)&&(MP.turn===MP.slot||lewat>60000)){
-    const boleh=MP.turn===MP.slot;
-    MP.win=MP.s.a===MP.s.b?'seri':MP.s.a>MP.s.b?'a':'b';MP.habis=true;
-    mpSelesai();if(boleh)mpKirim();return;
-  }
+  const m=MP.sim;
+  // jam hanya berjalan saat menunggu pemain melempar (seperti catur)
+  if(MP.ada&&!MP.shot&&(!m||m.selesai)&&!MP.antri.length){
+    const kini=Date.now(),d=MP.tik?kini-MP.tik:0,aku=MP.turn===MP.slot;
+    MP.tik=kini;MP.jam[MP.turn]-=d;
+    // lawan yang menghilang diberi tambahan 1 menit sebelum diputuskan sendiri
+    if(MP.jam[MP.turn]<=(aku?0:-60000)){
+      MP.win=lawan(MP.turn);MP.habis=true;mpSelesai();if(aku)mpKirim();return;
+    }
+    if(aku){
+      const lama=MP.diam;MP.diam+=d;
+      if(MP.diam>=DIAM+HITUNG){
+        aiming=false;MP.turn=lawan(MP.slot);MP.tik=0;MP.diam=0;toast('Waktu habis, giliran lawan');mpKirim();return;
+      }
+      if(MP.diam>=DIAM&&Math.ceil((MP.diam-DIAM)/1000)!==Math.ceil((lama-DIAM)/1000))tone(880,.08,.12);
+    }
+  }else{MP.tik=0;MP.diam=0}
   // keadaan berikutnya baru dipakai setelah animasi lemparan selesai
   if(!MP.shot&&(!m||m.selesai)){if(MP.antri.length)mpTerapkan(MP.antri.shift());return}
   if(!m||m.selesai)return;
@@ -1367,17 +1387,15 @@ function mpUpdate(dt){
   if(!MP.win&&items.some(a=>a.y+RAD[a.l]>LINE))MP.win=lawan(aku);
   const lagi=score>0;
   MP.s[aku]+=score;score=0;MP.shot=false;MP.sim=null;MP.turn=lagi?aku:lawan(aku);
-  if(lagi&&!MP.win)umumkan('🔥 MERGE! LEMPAR LAGI');
   if(MP.win)mpSelesai();
   mpKirim();
 }
 function drawMp(){
   if(!MP)return;
-  const sisa=Math.max(0,Math.ceil((MP.mulai?MP.mulai+BATAS-Date.now():BATAS)/1000));
-  text(MP.code+' · ⏱ '+Math.floor(sisa/60)+':'+String(sisa%60).padStart(2,'0')+' · 🪙 '+wallet.toLocaleString('id-ID'),187,17,12);
   const k=MP.slot,l=lawan(k),live=x=>MP.s[x]+(MP.shot&&x===k?score:!MP.shot&&MP.sim&&x===MP.turn?MP.sim.poin:0);
+  text('⏱ Kamu '+jamTeks(MP.jam[k])+'  ·  Lawan '+jamTeks(MP.jam[l]),187,17,12,MP.jam[k]<60000?'#dc2626':'#075c57');
   text('Kamu '+live(k)+'  vs  '+MP.nama[l]+' '+live(l),187,35,13);
-  text(!MP.ada?'Menunggu lawan...':MP.turn===k?'Giliranmu':'Giliran lawan',187,52,12,MP.turn===k?'#c2410c':'#0f766e');
+  text(!MP.ada?'Menunggu lawan...':(MP.turn===k?'Giliranmu':'Giliran lawan')+' · 🪙 '+wallet.toLocaleString('id-ID'),187,52,12,MP.turn===k?'#c2410c':'#0f766e');
 }
 // terapkan perubahan dari server ke salinan room
 function mpEvent(e){
@@ -1388,12 +1406,11 @@ function mpEvent(e){
   const p=MP.room.p||{};
   for(const x of['a','b'])if(p[x])MP.nama[x]=clean(p[x].name);
   if(p.b&&!MP.ada){MP.ada=true;toast('⚔️ Pertandingan dimulai!');if(MP.turn===MP.slot)umumkan('🎯 GILIRANMU!')}
-  if(p.b&&typeof p.b.mulai==='number')MP.mulai=p.b.mulai;
   mpTerima(MP.room.st);
 }
 function mpMasuk(code,slot){
   mode='mp';reset();paused=false;$('home').style.display='none';
-  MP={code,slot,turn:'a',seq:0,ace:0,s:{a:0,b:0},win:'',nama:{a:'Pemain',b:'Pemain'},ada:false,shot:false,sim:null,antri:[],antre:Promise.resolve(),room:{}};
+  MP={code,slot,turn:'a',seq:0,ace:0,s:{a:0,b:0},win:'',jam:{a:WAKTU,b:WAKTU},tik:0,diam:0,nama:{a:'Pemain',b:'Pemain'},ada:false,shot:false,sim:null,antri:[],antre:Promise.resolve(),room:{}};
 }
 function mpDengar(){
   MP.es=new EventSource(DB+'/rooms/'+MP.code+'.json');
@@ -1404,7 +1421,8 @@ async function mpSambung(lama){
   if(!p||p.uid!==me.uid||!st||st.over){simpanRoom(null);toast('Pertandingan itu sudah berakhir');return}
   mpMasuk(lama.code,lama.slot);
   mpTerapkan(st);MP.seq=st.seq;
-  if(p&&d.p.b)MP.mulai=d.p.b.mulai;
+  MP.ada=!!d.p.b;
+  if(MP.ada&&!st.tembak&&st.seq>1&&st.at)MP.jam[st.turn]-=Date.now()-st.at;
   mpDengar();toast('Tersambung kembali');if(MP.turn===MP.slot)umumkan('🎯 GILIRANMU!');
 }
 async function mpMulai(){
@@ -1420,7 +1438,7 @@ async function mpMulai(){
     if(!code)code=String(Math.floor(10000+Math.random()*90000));
     else{const p=await api(DB+'/rooms/'+code+'/p.json');if(!p||!p.a)return toast('Room tidak ditemukan');if(p.b)return toast('Room sudah penuh')}
     mpMasuk(code,slot);
-    await mpTulis('/p/'+slot,Object.assign({uid:me.uid,name:clean(me.name||'Pemain')},slot==='b'?{mulai:{'.sv':'timestamp'}}:{}));
+    await mpTulis('/p/'+slot,{uid:me.uid,name:clean(me.name||'Pemain')});
     simpanRoom({code,slot});
     if(slot==='a'){await mpKirim();toast('Kirim kode '+code+' ke temanmu')}
     mpDengar();
