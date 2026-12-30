@@ -58,7 +58,16 @@
   #dailyList p.kini{background:#fde047;font-weight:800}
   #badgeList p.kunci{opacity:.45}
   #kunciTab{z-index:9}
+  #devFab{display:none;position:fixed;left:6px;top:22%;z-index:2;width:42px;height:42px;border-radius:50%;border:2px solid #fff;background:#f59e0b;font-size:20px;box-shadow:0 4px 10px rgba(0,0,0,.3)}
   #home .mode small{display:none}
+  #panel>div{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start;padding:14px}
+  #panel h2,#panel h3,#panel label,#devBox,#panel #sClose{grid-column:1/-1}
+  #panel h2{font-size:18px;margin:0}
+  #panel label{padding:3px 0;font-size:14px}
+  #panel input[type=checkbox]{width:20px;height:20px}
+  #panel button{margin:0;padding:8px 4px;font-size:13px}
+  #devBox{grid-template-columns:1fr 1fr;gap:6px}
+  #panel #devBox button[data-c=mati]{grid-column:1/-1;background:#b91c1c}
   #panel{z-index:5}
   #giliran{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:8;pointer-events:none;width:86vw;max-width:360px;text-align:center;font-size:32px;font-weight:900;color:#fff;background:linear-gradient(145deg,#f97316,#c2410c);border:3px solid #fff;border-radius:24px;padding:24px 10px;box-shadow:0 14px 40px rgba(0,0,0,.35);opacity:0}
   #giliran.tampil{animation:giliran 2s ease-out}
@@ -130,6 +139,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="giliran"></div>
+<button id="devFab">🛠️</button>
 <div id="toast" role="status"></div>
 <div id="rank"><div>
   <h2>🏆 Top 10 Global</h2>
@@ -213,11 +223,12 @@
   <button id="sHome">🏠 Home</button>
   <button id="sNew">Mulai dari awal</button>
   <div id="devBox" style="display:none">
-    <h3>Mode developer (skor tidak dikirim)</h3>
-    <button data-c="koin">+1000 koin</button><button data-c="bom">+5 bom</button>
-    <button data-c="buah">Naikkan bola sekarang</button><button data-c="level">Lompat 1 level</button>
-    <button data-c="ace">Tes pengumuman ACE</button><button data-c="semangka">Tes pengumuman semangka</button>
-    <button data-c="kosong">Kosongkan papan</button><button data-c="mati">Matikan &amp; kembalikan progres</button>
+    <h3>🛠️ Developer (skor tidak dikirim)</h3>
+    <button data-c="koin">🪙 +1000</button><button data-c="bom">💣 +5</button>
+    <button data-c="buah">⬆️ Naik bola</button><button data-c="level">⏭️ Level +1</button>
+    <button data-c="ace">🔥 Tes ACE</button><button data-c="semangka">🍉 Tes info</button>
+    <button data-c="kosong">🧹 Kosongkan</button>
+    <button data-c="mati">Exit Dev Mode</button>
   </div>
   <button id="sClose">Kembali bermain</button>
 </div></div>
@@ -537,7 +548,7 @@ function note(m,t,dur,vol,attack,type){
 function gawat(){
   if(!mode||over||paused)return false;
   const ada=l=>items.some(a=>a.l===l);
-  return danger>0||(ada(FRUIT.length-1)&&ada(FRUIT.length-2))||items.some(a=>a.in&&Math.abs(a.vy)<60&&a.y+RAD[a.l]>LINE-60);
+  return danger>0||(ada(FRUIT.length-1)&&ada(FRUIT.length-2))||items.some(a=>a.in&&Math.abs(a.vy)<60&&a.y+RAD[a.l]>LINE-80);
 }
 const LAGU_HOME=[72,76,79,84,0,81,79,0,77,81,84,81,0,79,76,0];
 const TEGANG=[57,64,60,64,58,64,61,64];
@@ -783,7 +794,7 @@ function wadah(){
   if(!WADAH.complete||!WADAH.naturalWidth)return;
   wadahR+=(RAD[cur]+2-wadahR)*.2;
   const k=wadahR/199;
-  g.save();g.translate(SX,SY);g.rotate(aiming?aim*.25:0);
+  g.save();g.translate(SX,SY);g.rotate(aim);
   g.drawImage(WADAH,(80-627)*k,(160-550)*k,1094*k,967*k);
   g.restore();
 }
@@ -829,7 +840,7 @@ function point(e){
 function setAim(e){if(MP)MP.diam=0;
   // geser jari ke kiri/kanan untuk mengubah arah
   const p=point(e);
-  aim=Math.max(-1.1,Math.min(1.1,(p.x-SX)/170));
+  if(Math.hypot(p.x-SX,p.y-SY)>8)aim=Math.atan2(p.x-SX,SY-p.y);
 }
 cv.addEventListener('pointerdown',e=>{
   unlock();
@@ -914,6 +925,7 @@ function step(dt){
     const k=Math.exp(-1.15*dt);   // makin kecil 1.15, makin licin
     a.vx*=k;a.vy*=k;
     if(Math.hypot(a.vx,a.vy)<12){a.vx=a.vy=0}
+    if(!a.in&&Math.hypot(a.vx,a.vy)<140)a.vy=-140;
     a.x+=a.vx*dt;a.y+=a.vy*dt;
     const r=RAD[a.l];
     if(a.x-r<L){if(a.vx<-70)clink(-a.vx*.6,a.l);a.x=L+r;a.vx=Math.abs(a.vx)*.6}
@@ -1171,11 +1183,22 @@ function draw(){
   g.lineTo(R,LINE+12);g.quadraticCurveTo(R,LINE+24,R-13,LINE+24);g.lineTo(L+13,LINE+24);
   g.quadraticCurveTo(L,LINE+24,L,LINE+12);g.lineTo(L,TOP+13);g.quadraticCurveTo(L,TOP,L+13,TOP);g.closePath();
   const boardGlass=g.createLinearGradient(0,TOP,0,LINE+24);
-  boardGlass.addColorStop(0,'rgba(220,250,255,.55)');
-  boardGlass.addColorStop(.55,'rgba(218,248,255,.50)');
-  boardGlass.addColorStop(1,'rgba(210,246,250,.60)');
+  boardGlass.addColorStop(0,'rgba(225,250,255,.74)');
+  boardGlass.addColorStop(.55,'rgba(205,242,255,.66)');
+  boardGlass.addColorStop(1,'rgba(225,250,252,.78)');
   g.fillStyle=boardGlass;g.fill();
-  g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.56)';g.stroke();g.restore();
+  g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.95)';g.stroke();g.clip();
+  // pantulan kaca: dua garis silau miring, satu kilau yang lewat, dan cahaya sudut
+  const silau=(x,lebar,kuat)=>{
+    const q=g.createLinearGradient(x,0,x+lebar,lebar*.5);
+    q.addColorStop(0,'rgba(255,255,255,0)');q.addColorStop(.5,'rgba(255,255,255,'+kuat+')');q.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=q;g.fillRect(0,TOP,W,LINE+24-TOP);
+  };
+  silau(40,110,.55);silau(175,45,.4);silau((performance.now()/6)%1100-300,70,.45);
+  const sudut=g.createRadialGradient(R-40,TOP+30,0,R-40,TOP+30,150);
+  sudut.addColorStop(0,'rgba(255,255,255,.85)');sudut.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=sudut;g.fillRect(L,TOP,R-L,200);
+  g.restore();
 
   // top score / leaderboard card
   roundPanel(8,6,278,58,16,'rgba(255,255,255,.77)','rgba(230,255,255,.46)','rgba(255,255,255,.78)');
@@ -1216,10 +1239,10 @@ function draw(){
   if(aiming){
     g.fillStyle='#087e70';
     let x=SX,y=SY,dx=Math.sin(aim)*18,dy=-Math.cos(aim)*18;
-    for(let i=0;i<20;i++){x+=dx;y+=dy;if(x<L+RAD[cur]||x>R-RAD[cur])dx=-dx;if(y<TOP)break;g.globalAlpha=1-i/22;g.beginPath();g.arc(x,y,3.5,0,7);g.fill()}
+    for(let i=0;i<20;i++){x+=dx;y+=dy;if(x<L+RAD[cur]||x>R-RAD[cur])dx=-dx;if(y<TOP)break;if(y>H-10)dy=-dy;g.globalAlpha=1-i/22;g.beginPath();g.arc(x,y,3.5,0,7);g.fill()}
     g.globalAlpha=1;
   }
-  if(!over){g.globalAlpha=cool>0?.35:1;curEmas?apelEmas(SX,SY,RAD[cur]):fruit(cur,SX,SY);g.globalAlpha=1}
+  if(!over){g.save();g.translate(SX,SY);g.rotate(aim);g.globalAlpha=cool>0?.35:1;curEmas?apelEmas(0,0,RAD[cur]):fruit(cur,0,0);g.restore()}
   // instruction chip
   roundPanel(82,LINE-27,236,27,13,'rgba(255,255,255,.68)','rgba(255,255,255,.34)','rgba(255,255,255,.58)');
   text(bombMode?'Ketuk bola yang mau dibom':'Geser kiri / kanan, lalu lepaskan',200,LINE-13,12,'#087765');
@@ -1459,9 +1482,12 @@ $('mainMp').onclick=mpMulai;
 // ---- mode developer: ketuk judul Pengaturan 5x ----
 function dev(){try{return localStorage.getItem('tfDev')!==null}catch(e){return false}}
 let ketuk=0;
-const tampilDev=()=>$('devBox').style.display=dev()?'block':'none';
+const tampilDev=()=>$('devBox').style.display=dev()?'grid':'none';
 function aktifkanDev(){
   if(dev())return true;
+  const pin=prompt('Masukkan PIN developer');
+  if(pin===null)return false;
+  if(pin.trim()!=='1717'){toast('PIN salah');return false}
   saveGame();
   try{localStorage.setItem('tfDev',localStorage.getItem('tf2'))}catch(e){return false}
   tampilDev();toast('Mode developer aktif');return true;
@@ -1469,9 +1495,12 @@ function aktifkanDev(){
 $('panel').querySelector('h2').onclick=()=>{if(++ketuk>=5){ketuk=0;aktifkanDev()}};
 $('bukaDev').onclick=()=>{
   unlock();
-  if(!dev()&&!confirm('Aktifkan mode developer? Skor tidak dikirim, dan progres dikembalikan saat dimatikan.'))return;
-  if(aktifkanDev()){tampilDev();openSettings()}
+  if(dev()){tampilDev();openSettings();return}
+  if(aktifkanDev())toast('Mode developer aktif. Pilih mode, lalu ketuk 🛠️ untuk cheat');
 };
+// tombol cheat melayang, hanya saat bermain dalam mode developer
+$('devFab').onclick=()=>{tampilDev();openSettings()};
+setInterval(()=>$('devFab').style.display=mode&&dev()?'block':'none',300);
 $('devBox').onclick=e=>{
   const c=e.target.dataset.c;if(!c)return;
   if(c==='mati'){
