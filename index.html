@@ -58,6 +58,8 @@
   #dailyList p.kini{background:#fde047;font-weight:800}
   #badgeList p.kunci{opacity:.45}
   #kunciTab{z-index:9}
+  #home .mode small{display:none}
+  #panel{z-index:5}
   #giliran{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:8;pointer-events:none;width:86vw;max-width:360px;text-align:center;font-size:32px;font-weight:900;color:#fff;background:linear-gradient(145deg,#f97316,#c2410c);border:3px solid #fff;border-radius:24px;padding:24px 10px;box-shadow:0 14px 40px rgba(0,0,0,.35);opacity:0}
   #giliran.tampil{animation:giliran 2s ease-out}
   @keyframes giliran{0%{opacity:0;scale:.5}15%{opacity:1;scale:1.08}25%,80%{opacity:1;scale:1}100%{opacity:0}}
@@ -138,7 +140,7 @@
   <button id="rClose">Kembali bermain</button>
 </div></div>
 <div id="home">
-  <div style="font-size:44px">🍒🍓🍇🍊🍉</div>
+  <div style="font-size:44px">🍒<svg width="44" height="44" viewBox="0 0 40 40" style="vertical-align:-7px" aria-label="lime"><circle cx="20" cy="20" r="18" fill="#3f8f1f"/><circle cx="20" cy="20" r="15" fill="#f1fbd5"/><circle cx="20" cy="20" r="12.5" fill="#a8d948"/><path stroke="#f1fbd5" stroke-width="2" d="M20 7v26M7 20h26M11 11l18 18M29 11L11 29"/></svg>🍇🍊🍉</div>
   <h1>Tasty Fruits</h1>
   <p>🪙 <span id="wallet">0</span> koin</p>
   <button class="mode" id="mainAdv">🗺️ Petualangan<small id="advInfo"></small></button>
@@ -151,6 +153,7 @@
     <button class="menu" id="toko">🛒 Toko</button>
     <button class="menu" id="bukaRank">👑 Peringkat</button>
     <button class="menu" id="lain">🎮 Lainnya</button>
+    <button class="menu" id="bukaDev" style="grid-column:1/-1">🛠️ Developer Mode</button>
   </div>
 </div>
 <div class="layar" id="shop"><div>
@@ -327,7 +330,7 @@ for(const [id,key] of [['sOn','on'],['sMusic','music'],['sSfx','sfx']]){
 $('sVol').value=snd.vol;
 $('sVol').oninput=e=>{snd.vol=+e.target.value;store()};
 $('sTest').onclick=()=>{unlock();clink(400,1);cheer(3,false)};
-$('sClose').onclick=()=>{paused=false;$('panel').style.display='none'};
+$('sClose').onclick=()=>{paused=!mode;$('panel').style.display='none'};
 let wallet=S.koin;
 function openHome(){
   paused=true;aiming=false;bombMode=false;mpKeluar();mode=null;
@@ -534,8 +537,9 @@ function note(m,t,dur,vol,attack,type){
 function gawat(){
   if(!mode||over||paused)return false;
   const ada=l=>items.some(a=>a.l===l);
-  return (ada(FRUIT.length-1)&&ada(FRUIT.length-2))||items.some(a=>a.in&&Math.abs(a.vy)<60&&a.y+RAD[a.l]>LINE-35);
+  return danger>0||(ada(FRUIT.length-1)&&ada(FRUIT.length-2))||items.some(a=>a.in&&Math.abs(a.vy)<60&&a.y+RAD[a.l]>LINE-60);
 }
+const LAGU_HOME=[72,76,79,84,0,81,79,0,77,81,84,81,0,79,76,0];
 const TEGANG=[57,64,60,64,58,64,61,64];
 function music(){
   if(!ac||ac.state!=='running')return;
@@ -547,6 +551,12 @@ function music(){
     if(musicTime<ac.currentTime)musicTime=ac.currentTime+.05;
     while(musicTime<ac.currentTime+.6){
       const bar=(musicStep>>3)%4,i=musicStep%8,c=CHORDS[bar];
+      if(!mode){
+        const n=LAGU_HOME[musicStep%16];
+        if(n)note(n,musicTime,.22,.045,.008,'triangle');
+        if(i%2===0)note([48,55,53,55][(musicStep>>1)%4],musicTime,.18,.06,.008,'sine');
+        musicTime+=BEAT*.6;musicStep++;continue;
+      }
       if(gawat()){
         note(TEGANG[i]+(bar>1?1:0),musicTime,.14,.035,.005,'square');
         if(i%2===0)note(33+(bar>1?1:0),musicTime,.2,.09,.005,'triangle');
@@ -1293,7 +1303,7 @@ async function mpTulis(path,body){
 }
 const simpanRoom=v=>{try{v?localStorage.setItem('tfRoom',JSON.stringify(v)):localStorage.removeItem('tfRoom')}catch(e){}};
 const bacaRoom=()=>{try{return JSON.parse(localStorage.getItem('tfRoom'))}catch(e){return null}};
-const WAKTU=15*60*1000,DIAM=7000,HITUNG=5000;  // jatah tiap pemain, batas diam, hitung mundur
+const WAKTU=30*60*1000,DIAM=7000,HITUNG=5000;  // jatah tiap pemain, batas diam, hitung mundur
 const jamTeks=ms=>{const d=Math.max(0,Math.ceil(ms/1000));return Math.floor(d/60)+':'+String(d%60).padStart(2,'0')};
 function umumkan(teks){
   const el=$('giliran');el.textContent=teks;el.className='';void el.offsetWidth;el.className='tampil';
@@ -1450,11 +1460,17 @@ $('mainMp').onclick=mpMulai;
 function dev(){try{return localStorage.getItem('tfDev')!==null}catch(e){return false}}
 let ketuk=0;
 const tampilDev=()=>$('devBox').style.display=dev()?'block':'none';
-$('panel').querySelector('h2').onclick=()=>{
-  if(dev()||++ketuk<5)return;
-  ketuk=0;saveGame();
-  try{localStorage.setItem('tfDev',localStorage.getItem('tf2'))}catch(e){return}
-  tampilDev();toast('Mode developer aktif');
+function aktifkanDev(){
+  if(dev())return true;
+  saveGame();
+  try{localStorage.setItem('tfDev',localStorage.getItem('tf2'))}catch(e){return false}
+  tampilDev();toast('Mode developer aktif');return true;
+}
+$('panel').querySelector('h2').onclick=()=>{if(++ketuk>=5){ketuk=0;aktifkanDev()}};
+$('bukaDev').onclick=()=>{
+  unlock();
+  if(!dev()&&!confirm('Aktifkan mode developer? Skor tidak dikirim, dan progres dikembalikan saat dimatikan.'))return;
+  if(aktifkanDev()){tampilDev();openSettings()}
 };
 $('devBox').onclick=e=>{
   const c=e.target.dataset.c;if(!c)return;
@@ -1470,7 +1486,7 @@ $('devBox').onclick=e=>{
   else if(c==='buah')cur=Math.min(cur+1,FRUIT.length-1);
   else if(c==='level'){S.level=Math.min(S.level+1,LEVELS.length);if(mode==='adv')reset()}
   else if(c==='kosong'){items=[];danger=0}
-  saveGame();if(mode)$('sClose').onclick();else openHome();
+  saveGame();if(mode)$('sClose').onclick();else{$('panel').style.display='none';openHome()}
 };
 tampilDev();
 
