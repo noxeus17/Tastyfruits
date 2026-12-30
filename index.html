@@ -842,7 +842,9 @@ const BATAS_BIDIK=Math.PI*2/3;  // 120 derajat: dari jam 8 sampai jam 4 lewat ja
 function setAim(e){if(MP)MP.diam=0;
   // geser jari ke kiri/kanan untuk mengubah arah
   const p=point(e);
-  if(Math.hypot(p.x-SX,p.y-SY)>8)aim=Math.max(-BATAS_BIDIK,Math.min(BATAS_BIDIK,Math.atan2(p.x-SX,SY-p.y)));
+  // hanya geseran kiri/kanan: di tengah sehalus versi lama, makin ke tepi baru mencapai jam 8 / jam 4
+  const t=Math.max(-1,Math.min(1,(p.x-SX)/180));
+  aim=t*1.06+t*t*t*(BATAS_BIDIK-1.06);
 }
 cv.addEventListener('pointerdown',e=>{
   unlock();
